@@ -58,6 +58,8 @@ import { DialogEngagementSelect, hasEngagements } from "./component/dialog-engag
 import { ThemeProvider, useTheme } from "./context/theme"
 import { Home } from "./routes/home"
 import { Session } from "./routes/session"
+import { Setup } from "./routes/setup"
+import { AcpSession } from "./routes/acp-session"
 import { PromptHistoryProvider } from "./component/prompt/history"
 import { FrecencyProvider } from "./component/prompt/frecency"
 import { PromptStashProvider } from "./component/prompt/stash"
@@ -545,26 +547,29 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
   let engagementDialogShown = false
   createEffect(() => {
     if (engagementDialogShown || sync.status !== "complete") return
+    if (route.data.type !== "home") return
+    if (!ProviderRoute.readRoute() || process.env.AUDITCODE_FORCE_SETUP === "1" || process.env.AUDITCODE_START_ACP) return
     if (sync.data.provider.length === 0) return
     if (!hasEngagements()) return
     engagementDialogShown = true
     dialog.replace(() => <DialogEngagementSelect />)
   })
 
-  createEffect(
-    on(
-      () => sync.status === "complete" && sync.data.provider.length === 0,
-      (isEmpty, wasEmpty) => {
-        // only trigger when we transition into an empty-provider state
-        if (!isEmpty || wasEmpty) return
-        if (!ProviderRoute.readRoute()) {
-          dialog.replace(() => <DialogSetup />)
-          return
-        }
-        dialog.replace(() => <DialogProviderList />)
-      },
-    ),
-  )
+  let openedStartupRoute = false
+  createEffect(() => {
+    if (openedStartupRoute || sync.status !== "complete") return
+    openedStartupRoute = true
+    const start = process.env.AUDITCODE_START_ACP
+    if (start === "antigravity" || start === "codex" || start === "grok") {
+      dialog.clear()
+      route.navigate({ type: "acp", agent: start, mock: process.env.AUDITCODE_ACP_MOCK === "1" })
+      return
+    }
+    if (!ProviderRoute.readRoute() || process.env.AUDITCODE_FORCE_SETUP === "1") {
+      dialog.clear()
+      route.navigate({ type: "setup" })
+    }
+  })
 
   const connected = useConnected()
   const currentWorktreeWorkspace = createMemo(() => {
@@ -1159,6 +1164,12 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
           <Switch>
             <Match when={route.data.type === "home"}>
               <Home />
+            </Match>
+            <Match when={route.data.type === "setup"}>
+              <Setup />
+            </Match>
+            <Match when={route.data.type === "acp"}>
+              <AcpSession />
             </Match>
             <Match when={route.data.type === "session"}>
               <Show when={route.data.type === "session" ? route.data.sessionID : undefined} keyed>

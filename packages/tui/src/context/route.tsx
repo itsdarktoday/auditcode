@@ -20,7 +20,17 @@ export type PluginRoute = {
   data?: Record<string, unknown>
 }
 
-export type Route = HomeRoute | SessionRoute | PluginRoute
+export type SetupRoute = {
+  type: "setup"
+}
+
+export type AcpRoute = {
+  type: "acp"
+  agent: "antigravity" | "codex" | "grok"
+  mock?: boolean
+}
+
+export type Route = HomeRoute | SessionRoute | PluginRoute | SetupRoute | AcpRoute
 
 export const { use: useRoute, provider: RouteProvider } = createSimpleContext({
   name: "Route",
@@ -49,6 +59,10 @@ function initialRoute(value: unknown): Route | undefined {
   }
   if (value.type === "plugin" && "id" in value && typeof value.id === "string") {
     return { type: "plugin", id: value.id }
+  }
+  if (value.type === "setup") return { type: "setup" }
+  if (value.type === "acp" && "agent" in value && (value.agent === "antigravity" || value.agent === "codex" || value.agent === "grok")) {
+    return { type: "acp", agent: value.agent, mock: "mock" in value && value.mock === true }
   }
 }
 

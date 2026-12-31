@@ -4,8 +4,9 @@ import { effectCmd } from "../effect-cmd"
 import { Effect, Option } from "effect"
 import { ProviderRoute } from "@auditcode/core/provider-route"
 import { Auth } from "../../auth"
-import { probeAcp } from "@/provider/acp-client"
-import { antigravityInstallHint, resolveLaunch } from "@/provider/acp-launch"
+import { probeAcp } from "@auditcode/core/acp/client"
+import { antigravityInstallHint, resolveLaunch } from "@auditcode/core/acp/launch"
+import { statusFor } from "@auditcode/core/acp/status"
 
 const promptValue = <Value>(value: Option.Option<Value>) => {
   if (Option.isNone(value)) return Effect.die(new UI.CancelledError())
@@ -64,7 +65,9 @@ export const runSetup = Effect.fn("Cli.setup.run")(function* () {
     }),
   )
 
-  if (route === "antigravity") {
+    if (route === "antigravity") {
+    const status = statusFor("antigravity")
+    yield* Prompt.log.info(status.detail)
     const launch = resolveLaunch("antigravity")
     if (!launch) {
       yield* Prompt.log.warn(antigravityInstallHint())
@@ -88,6 +91,7 @@ export const runSetup = Effect.fn("Cli.setup.run")(function* () {
   }
 
   if (route === "chatgpt") {
+    yield* Prompt.log.info(statusFor("codex").detail)
     yield* Prompt.log.info("ChatGPT plan use goes through the official Codex ACP adapter.")
     yield* Prompt.log.info("Sign in with Codex itself (`codex login`). auditcode does not collect ChatGPT tokens.")
     const key = yield* Prompt.password({ message: "Optional OpenAI API key (leave blank to use Codex login)" })
@@ -100,6 +104,7 @@ export const runSetup = Effect.fn("Cli.setup.run")(function* () {
   }
 
   if (route === "grok") {
+    yield* Prompt.log.info(statusFor("grok").detail)
     yield* Prompt.log.info("Grok plan use goes through official `grok agent stdio` after `grok login`.")
     const key = yield* Prompt.password({ message: "Optional xAI API key (leave blank to use grok login)" })
     if (Option.isSome(key) && key.value) {

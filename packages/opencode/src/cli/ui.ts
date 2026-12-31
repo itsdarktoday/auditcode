@@ -1,19 +1,21 @@
 import { EOL } from "os"
 import { Schema } from "effect"
-import { logo as glyphs } from "./logo"
 
 const wordmark = [
-  `▄▀█ █ █ █▀▄ █ ▀█▀   █▀▀ █▀█ █▀▄ █▀▀`,
-  `█▀█ █ █ █ █ █  █    █   █ █ █ █ █▀▀`,
-  `▀ ▀ ▀▀▀ ▀▀  ▀  ▀    ▀▀▀ ▀▀▀ ▀▀  ▀▀▀`,
-  `code audit  ·  bug hunt`,
+  " █████  █   █ ████  █ █████   ████  ███  ████  █████",
+  "█   █ █   █ █   █ █   █     █    █   █ █   █ █    ",
+  "█████ █   █ █   █ █   █     █    █   █ █   █ ████ ",
+  "█   █ █   █ █   █ █   █     █    █   █ █   █ █    ",
+  "█   █  ███  ████  █   █     ████  ███  ████  █████",
 ]
+
+const tagline = "code audit   ·   bug hunt"
 
 export class CancelledError extends Schema.TaggedErrorClass<CancelledError>()("UICancelledError", {}) {}
 
 export const Style = {
-  TEXT_HIGHLIGHT: "\x1b[96m",
-  TEXT_HIGHLIGHT_BOLD: "\x1b[96m\x1b[1m",
+  TEXT_HIGHLIGHT: "\x1b[38;5;180m",
+  TEXT_HIGHLIGHT_BOLD: "\x1b[38;5;180m\x1b[1m",
   TEXT_DIM: "\x1b[90m",
   TEXT_DIM_BOLD: "\x1b[90m\x1b[1m",
   TEXT_NORMAL: "\x1b[0m",
@@ -45,63 +47,18 @@ export function empty() {
   blank = true
 }
 
-export function logo(pad?: string) {
-  if (!process.stdout.isTTY && !process.stderr.isTTY) {
-    const result = []
-    for (const row of wordmark) {
-      if (pad) result.push(pad)
-      result.push(row)
-      result.push(EOL)
-    }
-    return result.join("").trimEnd()
-  }
+function center(line: string, width: number) {
+  const pad = Math.max(0, Math.floor((width - line.length) / 2))
+  return " ".repeat(pad) + line
+}
 
-  const result: string[] = []
-  const reset = "\x1b[0m"
-  const left = {
-    fg: "\x1b[38;5;180m",
-    shadow: "\x1b[38;5;236m",
-    bg: "\x1b[48;5;236m",
-  }
-  const right = {
-    fg: "\x1b[38;5;152m",
-    shadow: "\x1b[38;5;238m",
-    bg: "\x1b[48;5;238m",
-  }
-  const gap = " "
-  const draw = (line: string, fg: string, shadow: string, bg: string) => {
-    const parts: string[] = []
-    for (const char of line) {
-      if (char === "_") {
-        parts.push(bg, " ", reset)
-        continue
-      }
-      if (char === "^") {
-        parts.push(fg, bg, "▀", reset)
-        continue
-      }
-      if (char === "~") {
-        parts.push(shadow, "▀", reset)
-        continue
-      }
-      if (char === " ") {
-        parts.push(" ")
-        continue
-      }
-      parts.push(fg, char, reset)
-    }
-    return parts.join("")
-  }
-  glyphs.left.forEach((row, index) => {
-    if (pad) result.push(pad)
-    result.push(draw(row, left.fg, left.shadow, left.bg))
-    result.push(gap)
-    const other = glyphs.right[index] ?? ""
-    result.push(draw(other, right.fg, right.shadow, right.bg))
-    result.push(EOL)
-  })
-  result.push("\x1b[38;5;180mcode audit  ·  bug hunt\x1b[0m")
-  return result.join("").trimEnd()
+export function logo(pad?: string) {
+  const width = process.stdout.columns || process.stderr.columns || 80
+  const gold = process.stderr.isTTY || process.stdout.isTTY ? "\x1b[38;5;180m" : ""
+  const mute = process.stderr.isTTY || process.stdout.isTTY ? "\x1b[38;5;245m" : ""
+  const reset = process.stderr.isTTY || process.stdout.isTTY ? "\x1b[0m" : ""
+  const lines = [...wordmark.map((row) => gold + center(row, width) + reset), mute + center(tagline, width) + reset]
+  return (pad ? lines.map((line) => pad + line) : lines).join(EOL)
 }
 
 export async function input(prompt: string): Promise<string> {
@@ -124,10 +81,6 @@ export function error(message: string) {
     message = message.slice("Error: ".length)
   }
   println(Style.TEXT_DANGER_BOLD + "Error: " + Style.TEXT_NORMAL + message)
-}
-
-export function markdown(text: string): string {
-  return text
 }
 
 export * as UI from "./ui"

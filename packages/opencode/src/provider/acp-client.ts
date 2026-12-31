@@ -1,8 +1,10 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process"
+import fs from "node:fs"
+import path from "node:path"
 import readline from "node:readline"
 import type { AcpLaunch } from "./acp-launch"
 
-type JsonRpc = {
+export type JsonRpc = {
   jsonrpc?: string
   id?: number
   method?: string
@@ -18,14 +20,25 @@ export type AcpInitialize = {
   agentCapabilities?: Record<string, unknown>
 }
 
+export type AcpEvent =
+  | { type: "message"; text: string }
+  | { type: "thought"; text: string }
+  | { type: "tool"; title: string; status?: string }
+  | { type: "permission"; id: number; title: string; options: Array<{ optionId: string; name: string }> }
+  | { type: "status"; text: string }
+  | { type: "auth"; url: string }
+
+type Handler = (event: AcpEvent) => void
+
 export class AcpClient {
   private proc: ChildProcessWithoutNullStreams
   private nextId = 1
   private pending = new Map<number, { resolve: (value: JsonRpc) => void; reject: (error: Error) => void }>()
-  readonly updates: JsonRpc[] = []
-  readonly stdoutNotes: string[] = []
+  private handler?: Handler
+  readonly cwd: string
 
   constructor(launch: AcpLaunch, cwd = process.cwd()) {
+    this.cwd = cwd
     this.proc = spawn(launch.command, launch.args, {
       cwd,
       stdio: ["pipe", "pipe", "pipe"],
@@ -35,38 +48,152 @@ export class AcpClient {
     lines.on("line", (line) => this.onLine(line))
     this.proc.stderr.on("data", (chunk: Buffer) => {
       const text = chunk.toString("utf8").trim()
-      if (text) this.stdoutNotes.push(text)
+      if (text) this.handler?.({ type: "status", text })
     })
     this.proc.on("exit", () => {
       for (const waiter of this.pending.values()) waiter.reject(new Error("ACP agent exited"))
       this.pending.clear()
+      this.handler?.({ type: "status", text: "Agent process exited" })
     })
+  }
+
+  onEvent(handler: Handler) {
+    this.handler = handler
   }
 
   private onLine(line: string) {
     const trimmed = line.trim()
     if (!trimmed) return
     if (!trimmed.startsWith("{")) {
-      // Official Antigravity may print a sign-in URL as a plain stdout line.
-      this.stdoutNotes.push(trimmed)
+      if (/^https?:\/\//.test(trimmed)) this.handler?.({ type: "auth", url: trimmed })
+      else this.handler?.({ type: "status", text: trimmed })
       return
     }
     let message: JsonRpc
     try {
       message = JSON.parse(trimmed) as JsonRpc
     } catch {
-      this.stdoutNotes.push(trimmed)
+      this.handler?.({ type: "status", text: trimmed })
       return
     }
+
+    if (message.method && typeof message.id === "number" && message.result === undefined && message.error === undefined) {
+      void this.onRequest(message)
+      return
+    }
+
     if (message.method === "session/update") {
-      this.updates.push(message)
+      this.onUpdate(message.params ?? {})
       return
     }
+
     if (typeof message.id === "number" && this.pending.has(message.id)) {
       const waiter = this.pending.get(message.id)!
       this.pending.delete(message.id)
       waiter.resolve(message)
     }
+  }
+
+  private onUpdate(params: Record<string, unknown>) {
+    const update = (params.update ?? {}) as Record<string, unknown>
+    const kind = String(update.sessionUpdate ?? "")
+    const content = update.content as { text?: string } | undefined
+    if (kind === "agent_message_chunk" && content?.text) this.handler?.({ type: "message", text: content.text })
+    else if (kind === "agent_thought_chunk" && content?.text) this.handler?.({ type: "thought", text: content.text })
+    else if (kind === "tool_call" || kind === "tool_call_update") {
+      this.handler?.({
+        type: "tool",
+        title: String(update.title ?? update.toolCallId ?? "tool"),
+        status: typeof update.status === "string" ? update.status : undefined,
+      })
+    }
+  }
+
+  private async onRequest(message: JsonRpc) {
+    const method = message.method ?? ""
+    const params = message.params ?? {}
+    if (method === "session/request_permission") {
+      const toolCall = (params.toolCall ?? {}) as { title?: string }
+      const options = Array.isArray(params.options)
+        ? (params.options as Array<{ optionId?: string; name?: string }>).map((option) => ({
+            optionId: String(option.optionId ?? "allow"),
+            name: String(option.name ?? option.optionId ?? "Allow"),
+          }))
+        : [
+            { optionId: "allow", name: "Allow" },
+            { optionId: "deny", name: "Deny" },
+          ]
+      this.handler?.({
+        type: "permission",
+        id: message.id!,
+        title: toolCall.title ?? "Permission required",
+        options,
+      })
+      return
+    }
+    if (method === "fs/read_text_file") {
+      const file = this.safePath(String(params.path ?? ""))
+      if (!file) {
+        this.respond(message.id!, undefined, { code: -32602, message: "Path is outside the workspace" })
+        return
+      }
+      try {
+        const content = fs.readFileSync(file, "utf8")
+        this.respond(message.id!, { content })
+      } catch (error) {
+        this.respond(message.id!, undefined, { code: -32000, message: error instanceof Error ? error.message : "read failed" })
+      }
+      return
+    }
+    if (method === "fs/write_text_file") {
+      const file = this.safePath(String(params.path ?? ""))
+      if (!file) {
+        this.respond(message.id!, undefined, { code: -32602, message: "Path is outside the workspace" })
+        return
+      }
+      this.handler?.({
+        type: "permission",
+        id: message.id!,
+        title: `Write ${path.relative(this.cwd, file) || file}`,
+        options: [
+          { optionId: "allow", name: "Allow write" },
+          { optionId: "deny", name: "Deny" },
+        ],
+      })
+      this.pendingWrite.set(message.id!, { file, content: String(params.content ?? "") })
+      return
+    }
+    this.respond(message.id!, undefined, { code: -32601, message: `${method} is not supported` })
+  }
+
+  private pendingWrite = new Map<number, { file: string; content: string }>()
+
+  answerPermission(id: number, optionId: string) {
+    const write = this.pendingWrite.get(id)
+    if (write) {
+      this.pendingWrite.delete(id)
+      if (optionId === "deny") {
+        this.respond(id, undefined, { code: -32001, message: "Write denied" })
+        return
+      }
+      fs.mkdirSync(path.dirname(write.file), { recursive: true })
+      fs.writeFileSync(write.file, write.content)
+      this.respond(id, {})
+      return
+    }
+    this.respond(id, { outcome: { outcome: "selected", optionId } })
+  }
+
+  private safePath(input: string) {
+    const resolved = path.resolve(this.cwd, input)
+    const root = path.resolve(this.cwd)
+    if (resolved !== root && !resolved.startsWith(root + path.sep)) return
+    return resolved
+  }
+
+  private respond(id: number, result?: unknown, error?: { code: number; message: string }) {
+    const payload = error ? { jsonrpc: "2.0", id, error } : { jsonrpc: "2.0", id, result: result ?? {} }
+    this.proc.stdin.write(JSON.stringify(payload) + "\n")
   }
 
   request(method: string, params: Record<string, unknown>, timeoutMs = 30_000) {
@@ -94,13 +221,39 @@ export class AcpClient {
     const response = await this.request("initialize", {
       protocolVersion: 1,
       clientCapabilities: {
-        fs: { readTextFile: true, writeTextFile: false },
+        fs: { readTextFile: true, writeTextFile: true },
         terminal: false,
       },
       clientInfo: { name: "auditcode", title: "auditcode", version: "1.1.0" },
     })
     if (response.error) throw new Error(response.error.message ?? "ACP initialize failed")
     return (response.result ?? {}) as AcpInitialize
+  }
+
+  async authenticate(methodId: string) {
+    const response = await this.request("authenticate", { methodId }, 120_000)
+    if (response.error) throw new Error(response.error.message ?? "Authentication failed")
+    return response.result ?? {}
+  }
+
+  async newSession() {
+    const response = await this.request("session/new", { cwd: this.cwd, mcpServers: [] })
+    if (response.error) {
+      const error = new Error(response.error.message ?? "session/new failed") as Error & { code?: number }
+      error.code = response.error.code
+      throw error
+    }
+    return String(response.result?.sessionId ?? "")
+  }
+
+  async prompt(sessionId: string, text: string) {
+    const response = await this.request(
+      "session/prompt",
+      { sessionId, prompt: [{ type: "text", text }] },
+      300_000,
+    )
+    if (response.error) throw new Error(response.error.message ?? "session/prompt failed")
+    return response.result ?? {}
   }
 
   close() {
@@ -114,5 +267,14 @@ export async function probeAcp(launch: AcpLaunch) {
     return await client.initialize()
   } finally {
     client.close()
+  }
+}
+
+export function mockLaunch(): AcpLaunch {
+  return {
+    id: "antigravity",
+    command: process.execPath,
+    args: [new URL("./mock-acp-agent.ts", import.meta.url).pathname],
+    source: "path",
   }
 }
