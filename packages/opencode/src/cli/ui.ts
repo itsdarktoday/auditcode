@@ -3,10 +3,10 @@ import { Schema } from "effect"
 import { logo as glyphs } from "./logo"
 
 const wordmark = [
-  `             █   █                 █     `,
-  `█▀▀█ █  █ █▀▀█ █ ▀█▀▀ █▀▀▀ █▀▀█ █▀▀█ █▀▀▀`,
-  `█▄▄█ █  █ █  █ █  █   █    █  █ █  █ █▀▀▀`,
-  `▀  ▀ ▀▀▀▀ ▀▀▀▀ ▀  ▀▀  ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀`,
+  `▄▀█ █ █ █▀▄ █ ▀█▀   █▀▀ █▀█ █▀▄ █▀▀`,
+  `█▀█ █ █ █ █ █  █    █   █ █ █ █ █▀▀`,
+  `▀ ▀ ▀▀▀ ▀▀  ▀  ▀    ▀▀▀ ▀▀▀ ▀▀  ▀▀▀`,
+  `code audit  ·  bug hunt`,
 ]
 
 export class CancelledError extends Schema.TaggedErrorClass<CancelledError>()("UICancelledError", {}) {}
@@ -59,12 +59,12 @@ export function logo(pad?: string) {
   const result: string[] = []
   const reset = "\x1b[0m"
   const left = {
-    fg: "\x1b[90m",
-    shadow: "\x1b[38;5;235m",
-    bg: "\x1b[48;5;235m",
+    fg: "\x1b[38;5;180m",
+    shadow: "\x1b[38;5;236m",
+    bg: "\x1b[48;5;236m",
   }
   const right = {
-    fg: reset,
+    fg: "\x1b[38;5;152m",
     shadow: "\x1b[38;5;238m",
     bg: "\x1b[48;5;238m",
   }
@@ -100,6 +100,7 @@ export function logo(pad?: string) {
     result.push(draw(other, right.fg, right.shadow, right.bg))
     result.push(EOL)
   })
+  result.push("\x1b[38;5;180mcode audit  ·  bug hunt\x1b[0m")
   return result.join("").trimEnd()
 }
 

@@ -1,7 +1,7 @@
 import { RGBA, TextAttributes } from "@opentui/core"
 import { For, type JSX } from "solid-js"
 import { tint, useTheme } from "../context/theme"
-import { logo } from "../logo"
+import { logo, tagline } from "../logo"
 
 export function Logo() {
   const { theme } = useTheme()
@@ -51,11 +51,14 @@ export function Logo() {
       <For each={logo.left}>
         {(line, index) => (
           <box flexDirection="row" gap={1}>
-            <box flexDirection="row">{renderLine(line, theme.error, false)}</box>
-            <box flexDirection="row">{renderLine(logo.right[index()], theme.text, true)}</box>
+            <box flexDirection="row">{renderLine(line, theme.primary, false)}</box>
+            <box flexDirection="row">{renderLine(logo.right[index()], theme.secondary, true)}</box>
           </box>
         )}
       </For>
+      <text fg={theme.textMuted} selectable={false}>
+        {tagline}
+      </text>
     </box>
   )
 }

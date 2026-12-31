@@ -21,6 +21,8 @@ import { ExportCommand } from "./cli/cmd/export"
 import { ImportCommand } from "./cli/cmd/import"
 import { AttachCommand } from "./cli/cmd/attach"
 import { TuiThreadCommand } from "./cli/cmd/tui"
+import { SetupCommand } from "./cli/cmd/setup"
+import { AuditCommand } from "./cli/cmd/audit"
 import { AcpCommand } from "./cli/cmd/acp"
 import { EOL } from "os"
 import { WebCommand } from "./cli/cmd/web"
@@ -82,6 +84,8 @@ const cli = yargs(args)
   .command(AcpCommand)
   .command(McpCommand)
   .command(TuiThreadCommand)
+  .command(SetupCommand)
+  .command(AuditCommand)
   .command(AttachCommand)
   .command(RunCommand)
   .command(GenerateCommand)

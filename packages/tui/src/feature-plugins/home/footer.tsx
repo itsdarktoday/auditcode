@@ -62,6 +62,7 @@ function Version(props: { api: TuiPluginApi }) {
 }
 
 function View(props: { api: TuiPluginApi }) {
+  const theme = () => props.api.theme.current
   return (
     <box
       width="100%"
@@ -76,6 +77,7 @@ function View(props: { api: TuiPluginApi }) {
       <Directory api={props.api} />
       <Mcp api={props.api} />
       <box flexGrow={1} />
+      <text fg={theme().textMuted}>ctrl+p commands</text>
       <Version api={props.api} />
     </box>
   )

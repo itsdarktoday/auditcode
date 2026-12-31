@@ -54,6 +54,9 @@ import { ForkSimulateTool } from "./fork-simulate"
 import { DebateRunTool } from "./debate-run"
 import { TaintAnalyzeTool } from "./taint-analyze"
 import { EieQueryTool } from "./eie-query"
+import { RepoMapTool } from "./repo-map"
+import { StaticScanTool } from "./static-scan"
+import { FindingsExportTool } from "./findings-export"
 import { EIEStore } from "@auditcode/core/eie/store"
 
 import { EngagementStore } from "@auditcode/core/engagement/store"
@@ -164,6 +167,9 @@ const layer = Layer.effect(
     const debaterun = yield* DebateRunTool
     const taintanalyze = yield* TaintAnalyzeTool
     const eiequery = yield* EieQueryTool
+    const repomap = yield* RepoMapTool
+    const staticscan = yield* StaticScanTool
+    const findingsexport = yield* FindingsExportTool
 
     const agent = yield* Agent.Service
 
@@ -298,6 +304,9 @@ const layer = Layer.effect(
           debaterun: Tool.init(debaterun),
           taintanalyze: Tool.init(taintanalyze),
           eiequery: Tool.init(eiequery),
+          repomap: Tool.init(repomap),
+          staticscan: Tool.init(staticscan),
+          findingsexport: Tool.init(findingsexport),
         })
 
         return {
@@ -344,6 +353,9 @@ const layer = Layer.effect(
             tool.debaterun,
             tool.taintanalyze,
             tool.eiequery,
+            tool.repomap,
+            tool.staticscan,
+            tool.findingsexport,
             ...(flags.experimentalPlanMode && flags.client === "cli" ? [tool.plan] : []),
           ],
           task: tool.task,

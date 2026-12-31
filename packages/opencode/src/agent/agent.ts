@@ -156,7 +156,7 @@ const layer = Layer.effect(
         const agents: Record<string, Info> = {
                     audit: {
             name: "audit",
-            description: "Primary Smart Contract Security Lead Auditor and Coordinator. Plans audit phases, dispatches specialist agents, verifies findings, and maintains audit state.",
+            description: "Primary audit coordinator. Maps the repository, runs multi-pass review, dispatches specialists, and maintains severity-ranked findings.",
             steps: 300,
             options: {},
             permission: Permission.merge(
@@ -179,6 +179,9 @@ const layer = Layer.effect(
                 scope_check: "allow",
                 phase_control: "allow",
                 report_gen: "allow",
+                repo_map: "allow",
+                static_scan: "allow",
+                findings_export: "allow",
                 task_graph: "allow",
               }),
               user,

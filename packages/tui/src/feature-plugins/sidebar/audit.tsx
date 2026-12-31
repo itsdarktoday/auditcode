@@ -213,6 +213,40 @@ function readCurrentAudit(projectDir?: string): AuditData | undefined {
   }
 }
 
+function FindingsList(props: { projectDir: string; theme: { text: unknown; textMuted: unknown; error: unknown; warning: unknown } }) {
+  const findings = () => {
+    try {
+      const name = resolveEngagementName(props.projectDir)
+      if (!name) return []
+      const file = path.join(ENGAGEMENTS_DIR, name, "state.json")
+      if (!existsSync(file)) return []
+      const raw = JSON.parse(readFileSync(file, "utf-8")) as {
+        vulns?: Record<string, { id?: string; title?: string; severity?: string; evidence?: string; contract_name?: string; line_start?: number }>
+      }
+      return Object.values(raw.vulns ?? {})
+        .slice(0, 6)
+        .map((item) => ({
+          id: item.id ?? "",
+          title: item.title ?? "finding",
+          severity: item.severity ?? "medium",
+          loc: item.evidence || (item.contract_name ? `${item.contract_name}:${item.line_start ?? 1}` : ""),
+        }))
+    } catch {
+      return []
+    }
+  }
+
+  return (
+    <box>
+      {findings().map((item) => (
+        <text fg={props.theme.textMuted as never}>
+          {item.severity.slice(0, 1).toUpperCase()} {item.loc} {item.title}
+        </text>
+      ))}
+    </box>
+  )
+}
+
 function View(props: { api: TuiPluginApi; session_id?: string }) {
   const [open, setOpen] = createSignal(true)
   const currentDir = () =>
@@ -249,11 +283,12 @@ function View(props: { api: TuiPluginApi; session_id?: string }) {
               {a().contractsCount} contracts {a().totalSloc > 0 ? `(${a().totalSloc.toLocaleString()} SLOC)` : ""}
             </text>
             <box flexDirection="row" gap={1}>
-              <text fg={theme().error}>🔴 {a().critical}</text>
-              <text fg={theme().warning}>🟠 {a().high}</text>
-              <text fg={theme().info}>🟡 {a().medium}</text>
-              <text fg={theme().textMuted}>🔵 {a().low}</text>
+              <text fg={theme().error}>C {a().critical}</text>
+              <text fg={theme().warning}>H {a().high}</text>
+              <text fg={theme().info}>M {a().medium}</text>
+              <text fg={theme().textMuted}>L {a().low}</text>
             </box>
+            <FindingsList projectDir={currentDir()} theme={theme()} />
             <Show when={a().invariantsCount > 0 || a().pocsCount > 0}>
               <text fg={theme().textMuted}>
                 {a().invariantsCount} invariants • {a().pocsCount} PoCs
