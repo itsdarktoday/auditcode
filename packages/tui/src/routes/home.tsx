@@ -43,10 +43,8 @@ export function Home() {
   const tuiConfig = useTuiConfig()
   const promptMaxWidth = createMemo(() => {
     const configured = tuiConfig.prompt?.max_width
-    const width = dimensions().width
-    if (configured === "auto") return Math.max(48, Math.min(88, Math.floor(width * 0.62)))
-    if (typeof configured === "number") return Math.min(configured, Math.max(40, width - 8))
-    return Math.max(48, Math.min(76, width - 10))
+    if (configured === "auto") return Math.max(75, Math.floor(dimensions().width * 0.7))
+    return configured ?? 75
   })
   let sent = false
 
@@ -82,15 +80,16 @@ export function Home() {
 
   return (
     <HomeSessionDestinationProvider>
-      <box flexGrow={1} alignItems="center" justifyContent="center" paddingLeft={2} paddingRight={2}>
+      <box flexGrow={1} alignItems="center" paddingLeft={2} paddingRight={2}>
         <box flexGrow={1} minHeight={0} />
-        <box flexShrink={0} alignItems="center">
+        <box height={4} minHeight={0} flexShrink={1} />
+        <box flexShrink={0}>
           <pluginRuntime.Slot name="home_logo" mode="replace">
             <Logo />
           </pluginRuntime.Slot>
         </box>
-        <box height={2} minHeight={1} flexShrink={0} />
-        <box width="100%" maxWidth={promptMaxWidth()} zIndex={1000} flexShrink={0}>
+        <box height={1} minHeight={0} flexShrink={1} />
+        <box width="100%" maxWidth={promptMaxWidth()} zIndex={1000} paddingTop={1} flexShrink={0}>
           <pluginRuntime.Slot name="home_prompt" mode="replace" ref={bind}>
             <Prompt ref={bind} right={<pluginRuntime.Slot name="home_prompt_right" />} placeholders={placeholder} />
           </pluginRuntime.Slot>

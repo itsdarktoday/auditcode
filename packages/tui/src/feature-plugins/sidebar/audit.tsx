@@ -213,6 +213,14 @@ function readCurrentAudit(projectDir?: string): AuditData | undefined {
   }
 }
 
+function severityColor(severity: string, theme: { textMuted: unknown; error: unknown; warning: unknown; text?: unknown }) {
+  const value = severity.toLowerCase()
+  if (value === "critical") return theme.error
+  if (value === "high") return theme.warning
+  if (value === "medium") return theme.text ?? theme.warning
+  return theme.textMuted
+}
+
 function FindingsList(props: { projectDir: string; theme: { text: unknown; textMuted: unknown; error: unknown; warning: unknown } }) {
   const findings = () => {
     try {
@@ -239,7 +247,7 @@ function FindingsList(props: { projectDir: string; theme: { text: unknown; textM
   return (
     <box>
       {findings().map((item) => (
-        <text fg={props.theme.textMuted as never}>
+        <text fg={severityColor(item.severity, props.theme) as never}>
           {item.severity.slice(0, 1).toUpperCase()} {item.loc} {item.title}
         </text>
       ))}

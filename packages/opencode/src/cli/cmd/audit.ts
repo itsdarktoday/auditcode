@@ -55,7 +55,15 @@ export const AuditCommand = cmd({
         "",
         ...report.findings.slice(0, 20).map((finding) => {
           const loc = finding.file ? `${finding.file}:${finding.line ?? 1}` : "repo"
-          return `${finding.severity.padEnd(8)} ${finding.id}  ${loc}  ${finding.title}`
+          const color =
+            finding.severity === "critical"
+              ? "\x1b[38;5;203m"
+              : finding.severity === "high"
+                ? "\x1b[38;5;179m"
+                : finding.severity === "medium"
+                  ? "\x1b[38;5;180m"
+                  : "\x1b[38;5;109m"
+          return `${color}${finding.severity.padEnd(8)}\x1b[0m ${finding.id}  ${loc}  ${finding.title}`
         }),
       ].join("\n")
     }
