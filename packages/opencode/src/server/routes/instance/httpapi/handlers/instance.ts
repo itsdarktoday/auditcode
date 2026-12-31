@@ -1,6 +1,6 @@
 import { Agent } from "@/agent/agent"
 import { Command } from "@/command"
-import { activeAcpAgent } from "@/provider/acp-route"
+import { listedAcpAgents } from "@/provider/acp-route"
 import { loadCatalog } from "@/provider/acp-catalog"
 import * as InstanceState from "@/effect/instance-state"
 import { Format } from "@/format"
@@ -77,34 +77,51 @@ export const instanceHandlers = HttpApiBuilder.group(InstanceHttpApi, "instance"
 
     const getCommand = Effect.fn("InstanceHttpApi.command")(function* () {
       const listed = yield* command.list()
-      const agent = activeAcpAgent()
-      if (!agent) return listed
-      const catalog = yield* Effect.promise(() => loadCatalog(agent))
-      const extra = (catalog?.commands ?? []).flatMap((item) =>
-        listed.some((command) => command.name === item.name)
-          ? []
-          : [{ name: item.name, description: item.description, template: "", hints: [] }],
-      )
+      const agents = listedAcpAgents()
+      if (agents.length === 0) return listed
+      const extra: Array<{ name: string; description?: string; template: string; hints: string[] }> = []
+      for (const agent of agents) {
+        const catalog = yield* Effect.promise(() => loadCatalog(agent))
+        for (const item of catalog?.commands ?? []) {
+          if (listed.some((command) => command.name === item.name) || extra.some((command) => command.name === item.name)) {
+            continue
+          }
+          extra.push({ name: item.name, description: item.description, template: "", hints: [] })
+        }
+      }
       return [...listed, ...extra]
     })
 
     const getAgent = Effect.fn("InstanceHttpApi.agent")(function* () {
       const listed = yield* agent.list()
-      const current = activeAcpAgent()
-      if (!current) return listed
-      const catalog = yield* Effect.promise(() => loadCatalog(current))
-      const currentMode = catalog?.currentModeId
-      const modes = [...(catalog?.modes ?? [])]
-        .sort((left, right) => Number(right.id === currentMode) - Number(left.id === currentMode))
-        .map((mode) => ({
-        name: mode.id,
-        description: mode.description ?? mode.name,
-        mode: "primary" as const,
-        native: false,
-        permission: [],
-        options: {},
-      }))
-      return [...modes, ...listed.filter((item) => !modes.some((mode) => mode.name === item.name))]
+      const agents = listedAcpAgents()
+      if (agents.length === 0) return listed
+      const modes: Array<{
+        name: string
+        description: string
+        mode: "primary"
+        native: false
+        permission: []
+        options: Record<string, never>
+      }> = []
+      for (const agent of agents) {
+        const catalog = yield* Effect.promise(() => loadCatalog(agent))
+        const currentMode = catalog?.currentModeId
+        for (const mode of [...(catalog?.modes ?? [])].sort(
+          (left, right) => Number(right.id === currentMode) - Number(left.id === currentMode),
+        )) {
+          if (modes.some((item) => item.name === mode.id) || listed.some((item) => item.name === mode.id)) continue
+          modes.push({
+            name: mode.id,
+            description: mode.description ?? mode.name,
+            mode: "primary" as const,
+            native: false,
+            permission: [],
+            options: {},
+          })
+        }
+      }
+      return [...listed, ...modes]
     })
 
     const getSkill = Effect.fn("InstanceHttpApi.skill")(function* () {

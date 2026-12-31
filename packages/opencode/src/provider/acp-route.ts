@@ -8,21 +8,31 @@ import type { AcpCatalog } from "@auditcode/core/acp/catalog"
 
 const MODEL_ID = "acp"
 
-export function activeAcpAgent(): AcpAgentID | undefined {
+export function listedAcpAgents(): AcpAgentID[] {
+  const agents = new Set<AcpAgentID>()
   const start = process.env.AUDITCODE_START_ACP
-  if (start === "antigravity" || start === "codex" || start === "grok") return start
+  if (start === "antigravity" || start === "codex" || start === "grok") agents.add(start)
   const route = ProviderRoute.readRoute()?.route
-  if (route === "antigravity") return "antigravity"
-  if (route === "chatgpt") return "codex"
-  if (route === "grok") return "grok"
-  if (mockEnabled()) return "antigravity"
+  if (route === "antigravity") agents.add("antigravity")
+  if (route === "chatgpt") agents.add("codex")
+  if (route === "grok") agents.add("grok")
+  if (mockEnabled()) agents.add("antigravity")
+  return [...agents]
+}
+
+export function activeAcpAgent(): AcpAgentID | undefined {
+  return listedAcpAgents()[0]
+}
+
+export function acpAgentForProvider(providerID: string | undefined): AcpAgentID | undefined {
+  if (providerID === "antigravity" || providerID === "codex" || providerID === "grok") return providerID
   return undefined
 }
 
 export function acpProviderLabel(agent: AcpAgentID) {
-  if (agent === "antigravity") return "Antigravity"
-  if (agent === "codex") return "Codex"
-  return "Grok"
+  if (agent === "antigravity") return "Antigravity (via agy)"
+  if (agent === "codex") return "Codex (via ACP)"
+  return "Grok (via ACP)"
 }
 
 export function acpProviderInfo(agent: AcpAgentID, catalog: AcpCatalog | undefined = cachedCatalog(agent)): Provider.Info {
@@ -42,15 +52,16 @@ export function acpProviderInfo(agent: AcpAgentID, catalog: AcpCatalog | undefin
   }
 }
 
-export async function refreshAcpProvider(agent = activeAcpAgent()) {
-  if (!agent) return
-  await loadCatalog(agent)
+export async function refreshAcpProvider(agent?: AcpAgentID) {
+  const agents = agent ? [agent] : listedAcpAgents()
+  for (const item of agents) await loadCatalog(item)
 }
 
-export function withAcpProvider<T extends { id: string }>(providers: T[], agent = activeAcpAgent()) {
-  if (!agent) return providers
-  const info = acpProviderInfo(agent) as unknown as T
-  return [info, ...providers.filter((provider) => provider.id !== agent)]
+export function withAcpProvider<T extends { id: string }>(providers: T[], agents = listedAcpAgents()) {
+  if (agents.length === 0) return providers
+  const ids = new Set<string>(agents)
+  const extra = agents.map((agent) => acpProviderInfo(agent) as unknown as T)
+  return [...providers.filter((provider) => !ids.has(provider.id)), ...extra]
 }
 
 function modelInfo(providerID: ProviderV2.ID, id: string, name: string): Provider.Info["models"][string] {

@@ -2,7 +2,7 @@ import { ProviderAuth } from "@/provider/auth"
 import { Config } from "@/config/config"
 import { ModelsDev } from "@auditcode/core/models-dev"
 import { Provider } from "@/provider/provider"
-import { activeAcpAgent, refreshAcpProvider, withAcpProvider } from "@/provider/acp-route"
+import { listedAcpAgents, refreshAcpProvider, withAcpProvider } from "@/provider/acp-route"
 import { readSelection } from "@/provider/acp-catalog"
 
 import { mapValues } from "remeda"
@@ -53,17 +53,23 @@ export const providerHandlers = HttpApiBuilder.group(InstanceHttpApi, "provider"
         mapValues(filtered, (item) => Provider.fromModelsDevProvider(item)),
         connected,
       )
-      const agent = activeAcpAgent()
-      if (agent) yield* Effect.promise(() => refreshAcpProvider(agent))
-      const listed = withAcpProvider(Object.values(providers).map(Provider.toPublicInfo), agent)
-      const selected = agent ? (readSelection(agent).model ?? Object.keys(listed[0]?.models ?? {})[0]) : undefined
+      const agents = listedAcpAgents()
+      if (agents.length > 0) yield* Effect.promise(() => refreshAcpProvider())
+      const listed = withAcpProvider(Object.values(providers).map(Provider.toPublicInfo), agents)
+      const acpDefaults = Object.fromEntries(
+        agents.flatMap((agent) => {
+          const provider = listed.find((item) => item.id === agent)
+          const selected = readSelection(agent).model ?? Object.keys(provider?.models ?? {})[0]
+          return selected ? [[agent, selected]] : []
+        }),
+      )
       return {
         all: listed,
         default: {
           ...Provider.defaultModelIDs(providers),
-          ...(agent && selected ? { [agent]: selected } : {}),
+          ...acpDefaults,
         },
-        connected: agent ? [agent, ...Object.keys(connected).filter((id) => id !== agent)] : Object.keys(connected),
+        connected: [...Object.keys(connected), ...agents.filter((agent) => !connected[agent as keyof typeof connected])],
       }
     })
 

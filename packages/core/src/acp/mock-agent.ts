@@ -2,6 +2,8 @@
  * Local ACP agent used when AUDITCODE_ACP_MOCK=1. It never contacts a model provider.
  * Replies are streamed as separate chunks so the client has to join them into one message.
  */
+import fs from "node:fs"
+
 const sessions = new Set<string>()
 const waiting = new Map<number, () => void>()
 let currentModel = "gemini-3-flash"
@@ -231,6 +233,7 @@ process.stdin.on("data", (chunk) => {
           part && typeof part === "object" && "text" in part ? String((part as { text?: string }).text ?? "") : "",
         )
         .join("")
+      if (process.env.AUDITCODE_ACP_PROMPT_LOG) fs.appendFileSync(process.env.AUDITCODE_ACP_PROMPT_LOG, text + "\n")
       void answer(sessionId, text, message.id!)
       continue
     }

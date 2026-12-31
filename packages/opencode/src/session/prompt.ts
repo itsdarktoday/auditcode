@@ -62,7 +62,7 @@ import { EngagementSchema } from "@auditcode/core/engagement/schema"
 import { TaskGraph } from "@auditcode/core/engagement/task-graph"
 import { Orchestrator } from "@auditcode/core/engagement/orchestrator"
 import { BackgroundJob } from "@/background/job"
-import { activeAcpAgent } from "@/provider/acp-route"
+import { acpAgentForProvider } from "@/provider/acp-route"
 import { cancelAcp, runAcpTurn } from "./acp-turn"
 import { Todo } from "./todo"
 
@@ -704,7 +704,7 @@ const layer = Layer.effect(
     const createUserMessage = Effect.fn("SessionPrompt.createUserMessage")(function* (input: PromptInput) {
       const agentName = input.agent
       const known = agentName ? yield* agents.get(agentName) : yield* agents.defaultInfo()
-      const acpMode = !known && agentName && activeAcpAgent() ? agentName : undefined
+      const acpMode = !known && agentName && acpAgentForProvider(input.model?.providerID) ? agentName : undefined
       const ag = known ?? (acpMode ? yield* agents.defaultInfo() : undefined)
       if (!ag) {
         const available = (yield* agents.list()).filter((a) => !a.hidden).map((a) => a.name)
@@ -1235,7 +1235,10 @@ const layer = Layer.effect(
           yield* engagement.setMode("auto")
         }).pipe(Effect.ignore)
 
-        const acpAgent = activeAcpAgent()
+        const pending = yield* sessions.messages({ sessionID }).pipe(Effect.orDie)
+        const pendingUser = pending.findLast((message) => message.info.role === "user")
+        const acpAgent =
+          pendingUser?.info.role === "user" ? acpAgentForProvider(pendingUser.info.model.providerID) : undefined
         if (acpAgent) {
           yield* status.set(sessionID, { type: "busy" })
           return yield* runAcpTurn({ sessionID, agent: acpAgent }).pipe(
@@ -1897,7 +1900,8 @@ const layer = Layer.effect(
         command: input.command,
         agent: input.agent,
       })
-      const acp = activeAcpAgent()
+      const selected = input.model ? Provider.parseModel(input.model) : undefined
+      const acp = acpAgentForProvider(selected?.providerID)
       if (acp) {
         const { loadCatalog } = yield* Effect.promise(() => import("@/provider/acp-catalog"))
         const catalog = yield* Effect.promise(() => loadCatalog(acp))
