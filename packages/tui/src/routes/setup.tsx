@@ -4,6 +4,7 @@ import { ProviderRoute } from "@auditcode/core/provider-route"
 import { statusFor } from "@auditcode/core/acp/status"
 import { useTheme } from "../context/theme"
 import { useRoute } from "../context/route"
+import { useSync } from "../context/sync"
 import { Logo } from "../component/logo"
 
 const ACP_ROUTE = {
@@ -15,6 +16,7 @@ const ACP_ROUTE = {
 export function Setup() {
   const { theme } = useTheme()
   const route = useRoute()
+  const sync = useSync()
   const dimensions = useTerminalDimensions()
   const [index, setIndex] = createSignal(0)
   const [note, setNote] = createSignal("Official agents keep their own sign-in. auditcode never reads their tokens.")
@@ -29,7 +31,8 @@ export function Setup() {
         setNote(status.detail)
         return
       }
-      route.navigate({ type: "acp", agent, mock: process.env.AUDITCODE_ACP_MOCK === "1" })
+      void sync.bootstrap()
+      route.navigate({ type: "home" })
       return
     }
     setNote(

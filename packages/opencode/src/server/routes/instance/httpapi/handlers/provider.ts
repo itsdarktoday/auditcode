@@ -2,6 +2,7 @@ import { ProviderAuth } from "@/provider/auth"
 import { Config } from "@/config/config"
 import { ModelsDev } from "@auditcode/core/models-dev"
 import { Provider } from "@/provider/provider"
+import { activeAcpAgent, withAcpProvider } from "@/provider/acp-route"
 
 import { mapValues } from "remeda"
 import { Effect, Schema } from "effect"
@@ -51,10 +52,15 @@ export const providerHandlers = HttpApiBuilder.group(InstanceHttpApi, "provider"
         mapValues(filtered, (item) => Provider.fromModelsDevProvider(item)),
         connected,
       )
+      const agent = activeAcpAgent()
+      const listed = withAcpProvider(Object.values(providers).map(Provider.toPublicInfo), agent)
       return {
-        all: Object.values(providers).map(Provider.toPublicInfo),
-        default: Provider.defaultModelIDs(providers),
-        connected: Object.keys(connected),
+        all: listed,
+        default: {
+          ...Provider.defaultModelIDs(providers),
+          ...(agent ? { [agent]: "acp" } : {}),
+        },
+        connected: agent ? [agent, ...Object.keys(connected).filter((id) => id !== agent)] : Object.keys(connected),
       }
     })
 

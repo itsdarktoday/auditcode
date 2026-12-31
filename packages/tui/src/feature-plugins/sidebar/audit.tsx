@@ -195,7 +195,7 @@ function readCurrentAudit(projectDir?: string): AuditData | undefined {
     const pocs = Object.values(raw.pocs ?? {})
 
     return {
-      name: raw.name ?? name,
+      name: displayEngagementName(raw.name ?? name),
       phase: raw.current_phase ?? "scope_recon",
       contractsCount: contracts.length,
       totalSloc,
@@ -211,6 +211,10 @@ function readCurrentAudit(projectDir?: string): AuditData | undefined {
   } catch {
     return undefined
   }
+}
+
+function displayEngagementName(name: string) {
+  return name.toLowerCase() === "opencode" ? "auditcode" : name
 }
 
 function severityColor(severity: string, theme: { textMuted: unknown; error: unknown; warning: unknown; text?: unknown }) {

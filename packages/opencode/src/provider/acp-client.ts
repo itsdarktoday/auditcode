@@ -23,7 +23,16 @@ export type AcpInitialize = {
 export type AcpEvent =
   | { type: "message"; text: string }
   | { type: "thought"; text: string }
-  | { type: "tool"; title: string; status?: string }
+  | {
+      type: "tool"
+      id: string
+      title: string
+      kind?: string
+      status?: string
+      input?: Record<string, unknown>
+      output?: string
+    }
+  | { type: "plan"; entries: Array<{ content: string; status?: string; priority?: string }> }
   | { type: "permission"; id: number; title: string; options: Array<{ optionId: string; name: string }> }
   | { type: "status"; text: string }
   | { type: "auth"; url: string }
@@ -103,8 +112,29 @@ export class AcpClient {
     else if (kind === "tool_call" || kind === "tool_call_update") {
       this.handler?.({
         type: "tool",
+        id: String(update.toolCallId ?? update.title ?? "tool"),
         title: String(update.title ?? update.toolCallId ?? "tool"),
+        kind: typeof update.kind === "string" ? update.kind : undefined,
         status: typeof update.status === "string" ? update.status : undefined,
+        input: toolInput(update),
+        output: toolOutput(update),
+      })
+    } else if (kind === "plan") {
+      const entries = Array.isArray(update.entries) ? update.entries : []
+      this.handler?.({
+        type: "plan",
+        entries: entries.flatMap((entry) => {
+          if (!entry || typeof entry !== "object") return []
+          const item = entry as { content?: unknown; status?: unknown; priority?: unknown }
+          if (typeof item.content !== "string" || !item.content) return []
+          return [
+            {
+              content: item.content,
+              status: typeof item.status === "string" ? item.status : undefined,
+              priority: typeof item.priority === "string" ? item.priority : undefined,
+            },
+          ]
+        }),
       })
     }
   }
@@ -246,6 +276,10 @@ export class AcpClient {
     return String(response.result?.sessionId ?? "")
   }
 
+  cancel(sessionId: string) {
+    this.proc.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "session/cancel", params: { sessionId } }) + "\n")
+  }
+
   async prompt(sessionId: string, text: string) {
     const response = await this.request(
       "session/prompt",
@@ -259,6 +293,35 @@ export class AcpClient {
   close() {
     this.proc.kill()
   }
+}
+
+function toolInput(update: Record<string, unknown>) {
+  const raw = update.rawInput ?? update.input
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) return raw as Record<string, unknown>
+  const locations = Array.isArray(update.locations) ? update.locations : []
+  const first = locations[0]
+  if (first && typeof first === "object" && "path" in first && typeof (first as { path?: unknown }).path === "string") {
+    return { filePath: (first as { path: string }).path }
+  }
+  return undefined
+}
+
+function toolOutput(update: Record<string, unknown>) {
+  if (typeof update.rawOutput === "string") return update.rawOutput
+  const content = update.content
+  if (typeof content === "string") return content
+  if (!Array.isArray(content)) return undefined
+  const text = content
+    .map((item) => {
+      if (!item || typeof item !== "object") return ""
+      const row = item as { text?: unknown; content?: { text?: unknown } }
+      if (typeof row.content?.text === "string") return row.content.text
+      if (typeof row.text === "string") return row.text
+      return ""
+    })
+    .filter(Boolean)
+    .join("\n")
+  return text || undefined
 }
 
 export async function probeAcp(launch: AcpLaunch) {

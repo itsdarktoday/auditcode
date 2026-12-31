@@ -1,5 +1,6 @@
 import { Config } from "@/config/config"
 import { Provider } from "@/provider/provider"
+import { activeAcpAgent, withAcpProvider } from "@/provider/acp-route"
 import * as InstanceState from "@/effect/instance-state"
 import { Effect } from "effect"
 import { HttpApiBuilder } from "effect/unstable/httpapi"
@@ -23,9 +24,14 @@ export const configHandlers = HttpApiBuilder.group(InstanceHttpApi, "config", (h
 
     const providers = Effect.fn("ConfigHttpApi.providers")(function* () {
       const providers = yield* providerSvc.list()
+      const listed = withAcpProvider(Object.values(providers).map(Provider.toPublicInfo))
+      const agent = activeAcpAgent()
       return {
-        providers: Object.values(providers).map(Provider.toPublicInfo),
-        default: Provider.defaultModelIDs(providers),
+        providers: listed,
+        default: {
+          ...Provider.defaultModelIDs(providers),
+          ...(agent ? { [agent]: "acp" } : {}),
+        },
       }
     })
 

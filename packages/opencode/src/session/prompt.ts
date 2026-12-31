@@ -62,6 +62,10 @@ import { EngagementSchema } from "@auditcode/core/engagement/schema"
 import { TaskGraph } from "@auditcode/core/engagement/task-graph"
 import { Orchestrator } from "@auditcode/core/engagement/orchestrator"
 import { BackgroundJob } from "@/background/job"
+import { activeAcpAgent } from "@/provider/acp-route"
+import { cancelAcp, runAcpTurn } from "./acp-turn"
+import { Todo } from "./todo"
+
 import ORCHESTRATOR_MODE from "./prompt/orchestrator-mode.txt"
 
 const modeDirectives: Record<string, string> = {
@@ -203,6 +207,7 @@ const layer = Layer.effect(
     const database = yield* Database.Service
     const engagement = yield* EngagementStore.Service
     const background = yield* BackgroundJob.Service
+    const todos = yield* Todo.Service
     const { db } = database
     const ops = Effect.fn("SessionPrompt.ops")(function* () {
       return {
@@ -214,6 +219,7 @@ const layer = Layer.effect(
 
     const cancel = Effect.fn("SessionPrompt.cancel")(function* (sessionID: SessionID) {
       yield* Effect.logInfo("cancel", { "session.id": sessionID })
+      cancelAcp(sessionID)
       yield* state.cancel(sessionID)
     })
 
@@ -1154,7 +1160,8 @@ const layer = Layer.effect(
           if (current) return
           const targetDir = ctx.directory || ctx.worktree || process.cwd()
           const dirName = path.basename(targetDir) || "audit"
-          const baseName = dirName.replace(/[^a-zA-Z0-9_-]/g, "-")
+          const rawName = dirName.replace(/[^a-zA-Z0-9_-]/g, "-")
+          const baseName = rawName.toLowerCase() === "opencode" ? "auditcode" : rawName
 
           const selected = yield* engagement.readSelected(targetDir)
           if (selected === "__none__") return
@@ -1225,6 +1232,17 @@ const layer = Layer.effect(
           yield* engagement.setPhase("scope_recon")
           yield* engagement.setMode("auto")
         }).pipe(Effect.ignore)
+
+        const acpAgent = activeAcpAgent()
+        if (acpAgent) {
+          yield* status.set(sessionID, { type: "busy" })
+          return yield* runAcpTurn({ sessionID, agent: acpAgent }).pipe(
+            Effect.provideService(Session.Service, sessions),
+            Effect.provideService(Permission.Service, permission),
+            Effect.provideService(Todo.Service, todos),
+            Effect.provideService(SessionStatus.Service, status),
+          )
+        }
 
         while (true) {
           yield* status.set(sessionID, { type: "busy" })
@@ -2145,6 +2163,7 @@ export const node = LayerNode.make({
     Database.node,
     EngagementStore.node,
     BackgroundJob.node,
+    Todo.node,
   ],
 })
 
