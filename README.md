@@ -22,7 +22,7 @@
 
 ---
 
-**AuditCode** is an autonomous smart contract security auditing harness built for your terminal. Point it at a Solidity, Vyper, Foundry, or Solana/Anchor codebase and it parses ASTs, inspects storage layouts, dispatches a swarm of 14 specialized auditing agents, runs automated static tools (Slither, Cyfrin Aderyn), writes executable Foundry PoC exploits, and generates institutional-grade audit reports — exactly how a top-tier human auditor team operates.
+**AuditCode** is an autonomous smart contract security auditing harness built for your terminal. Point it at a Solidity, Vyper, Foundry, or Solana/Anchor codebase and it parses ASTs, inspects storage layouts, dispatches a swarm of 14 specialized auditing agents, runs automated static tools (Slither, Mythril), writes executable Foundry PoC exploits, and generates institutional-grade audit reports — exactly how a top-tier human auditor team operates.
 
 Hard-forked from [OpenCode](https://github.com/anomalyco/opencode) and [PentestCode](https://github.com/s0ld13rr/pentestcode), stripped of web2 pentesting abstractions and re-engineered from the ground up for Web3 security and smart contract auditing. Created and maintained by **[itsdarktoday](https://github.com/itsdarktoday)** and **[0xscarfac3](https://github.com/0xscarfac3)**.
 
@@ -41,7 +41,7 @@ you: "audit the smart contracts in this repo, focus on vault inflation and oracl
 | Stage | What the agent swarm does |
 |:---|:---|
 | **1. Scope Recon** | `contract_inspect` parses AST, extracts public/external functions, SLOC, compiler versions, inheritance trees, and proxy architectures into durable state. |
-| **2. Static Analysis** | `slither_parse` & `aderyn_parse` run AST detectors and automated linters, auto-triaging findings into severity buckets. |
+| **2. Static Analysis** | `slither_parse` & `mythril_parse` run Slither detectors and Mythril symbolic execution, auto-triaging findings into severity buckets. Aderyn is retired and used only if already installed. |
 | **3. Threat Modeling** | `invariant_agent` drafts formal accounting invariants (`totalAssets >= totalSupply`), while `access_control` maps the Protocol Access Control Matrix. |
 | **4. Deep Multi-Agent Audit** | 10 specialized subagents review in parallel: `math_precision` checks rounding/scaling, `economic_security` analyzes flashloans/oracles, `reentrancy` checks cross-contract flows, `periphery_agent` validates ERC standard compliance. |
 | **5. 4-Gate Quality Filter** | `critic` runs all candidate findings through 4 strict verification gates (Reachability, Control Flow, Financial Impact, Minimal Fix) to purge false positives. |
@@ -132,7 +132,7 @@ AuditCode replaces single-prompt LLM hallucinations with a **specialized multi-a
 
 1. **`audit`** *(Lead Coordinator)* — Orchestrates the 6-phase audit lifecycle, dispatches specialist agents, manages quality gates, and synthesizes findings.
 2. **`recon`** *(Architecture & Scope)* — Maps protocol contracts, inheritance trees, proxy patterns, entry points, and SLOC metrics.
-3. **`static_analyst`** *(Automated Tooling)* — Runs and triages Slither and Cyfrin Aderyn AST detectors into normalized findings.
+3. **`static_analyst`** *(Automated Tooling)* — Runs and triages Slither and Mythril into normalized findings. Aderyn is legacy and optional.
 4. **`math_precision`** *(Arithmetic & Precision)* — Division-before-multiplication, rounding direction inversion, 1e18 scaling, vault share inflation.
 5. **`access_control`** *(Auth & Governance)* — Uninitialized proxies (`_disableInitializers`), missing access modifiers, signature replay/malleability, timelocks.
 6. **`economic_security`** *(DeFi & Oracles)* — Flash loan exploits, AMM spot-price manipulation, MEV sandwiching, Chainlink stale price feeds & sequencer uptime.
@@ -167,7 +167,8 @@ State survives sessions: pause, resume, or export reports anytime without losing
 |:---|:---|
 | [`contract_inspect`](file:///packages/opencode/src/tool/contract-inspect.ts) | AST parsing, SLOC counting, public/external function extraction, proxy detection |
 | [`slither_parse`](file:///packages/opencode/src/tool/slither-parse.ts) | Runs Slither and automatically converts JSON detector findings into typed audit state |
-| [`aderyn_parse`](file:///packages/opencode/src/tool/aderyn-parse.ts) | Runs Cyfrin Aderyn AST static analysis and populates vulnerability ledger |
+| [`mythril_parse`](file:///packages/opencode/src/tool/mythril-parse.ts) | Runs Mythril symbolic execution (`myth analyze -o jsonv2`) and populates the vulnerability ledger |
+| [`aderyn_parse`](file:///packages/opencode/src/tool/aderyn-parse.ts) | Legacy optional Aderyn parser. Aderyn is retired; skipped with a note if `aderyn` is not already installed |
 | [`foundry_test`](file:///packages/opencode/src/tool/foundry-test.ts) | Executes `forge test` with `-vvvv` traces, gas profiling, and auto-verifies PoCs |
 | [`invariant_test`](file:///packages/opencode/src/tool/invariant-test.ts) | Synthesizes formal Foundry invariant test suites, executes deep fuzzing, and tracks broken invariant counterexamples |
 | [`fork_simulate`](file:///packages/opencode/src/tool/fork-simulate.ts) | Simulates live chain state via Anvil/Forge RPC and runs the 8-vector 'Weird ERC20' token hazard matrix |
@@ -180,6 +181,8 @@ State survives sessions: pause, resume, or export reports anytime without losing
 | [`report_gen`](file:///packages/opencode/src/tool/report-gen.ts) | Exports Markdown, JSON, Sherlock, Code4rena, Immunefi, and HackenProof audit reports |
 | [`state_query`](file:///packages/opencode/src/tool/state-query.ts) | Reads contracts, invariants, actor roles, PoCs, and findings |
 | [`state_update`](file:///packages/opencode/src/tool/state-update.ts) | Records mutations and critic verdicts in atomic transactions |
+
+Mythril is optional. Install it with `pip install mythril`, or run `docker run --rm -v "$(pwd):/tmp" mythril/myth analyze /tmp/Contract.sol -o jsonv2`. If `myth` is missing, `mythril_parse` skips with a note.
 
 ---
 
@@ -206,7 +209,8 @@ Control your live audit session with interactive slash commands:
 | `/actors` | Protocol Access Control Matrix (roles, privileged functions, timelocks) |
 | `/poc` | Registered Foundry PoC test cases and execution traces |
 | `/slither [path]` | Run Slither static analysis and ingest findings into state |
-| `/aderyn` | Run Cyfrin Aderyn AST scanner and ingest findings into state |
+| `/mythril [path]` | Run Mythril symbolic analysis and ingest findings into state |
+| `/aderyn` | Legacy: ingest Aderyn findings only if `aderyn` is already installed |
 | `/taint [contract]` | Semantic call-graph & storage slot taint analysis (CEI violations & Read-Only Reentrancy) |
 | `/debate [finding\|contract]` | Run adversarial Red Team vs. Blue Team debate on a finding (e.g. `/debate 1`) or contract |
 | `/red` | Open interactive model picker for Agent Red (Attacker) |

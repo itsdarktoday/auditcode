@@ -1,0 +1,39 @@
+[
+  {
+    "issues": [
+      {
+        "swcID": "SWC-107",
+        "swcTitle": "Reentrancy",
+        "description": {
+          "head": "A call to a user-supplied address could reenter the contract.",
+          "tail": "Review the transaction sequence and apply checks-effects-interactions."
+        },
+        "severity": "High",
+        "locations": [{ "sourceMap": "214:1:0" }],
+        "extra": {
+          "testCases": [
+            {
+              "steps": [
+                { "name": "withdraw(uint256)", "calldata": "0x2e1a7d4d", "resolved_input": [1000] }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "swcID": "SWC-101",
+        "swcTitle": "Integer Overflow and Underflow",
+        "description": {
+          "head": "The arithmetic operation can overflow.",
+          "tail": "Use checked arithmetic or Solidity 0.8+."
+        },
+        "severity": "Medium",
+        "locations": [{ "sourceMap": "88:1:0" }],
+        "extra": {}
+      }
+    ],
+    "sourceType": "solidity-file",
+    "sourceFormat": "text",
+    "sourceList": ["src/Vault.sol"]
+  }
+]

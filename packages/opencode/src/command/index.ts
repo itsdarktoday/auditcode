@@ -17,6 +17,7 @@ import PROMPT_ACTORS from "./template/audit-actors.txt"
 import PROMPT_POC from "./template/audit-poc.txt"
 import PROMPT_SLITHER from "./template/audit-slither.txt"
 import PROMPT_ADERYN from "./template/audit-aderyn.txt"
+import PROMPT_MYTHRIL from "./template/audit-mythril.txt"
 import PROMPT_FORGE from "./template/audit-forge.txt"
 import PROMPT_PHASE from "./template/audit-phase.txt"
 import PROMPT_REPORT from "./template/audit-report.txt"
@@ -72,6 +73,7 @@ export const Default = {
   POC: "poc",
   SLITHER: "slither",
   ADERYN: "aderyn",
+  MYTHRIL: "mythril",
   FORGE: "forge",
   PHASE: "phase",
   MODE: "mode",
@@ -174,10 +176,17 @@ const layer = Layer.effect(
       }
       commands[Default.ADERYN] = {
         name: Default.ADERYN,
-        description: "run Cyfrin Aderyn AST analysis and ingest findings",
+        description: "legacy: ingest Aderyn findings only if aderyn is already installed",
         source: "command",
         template: PROMPT_ADERYN,
         hints: hints(PROMPT_ADERYN),
+      }
+      commands[Default.MYTHRIL] = {
+        name: Default.MYTHRIL,
+        description: "run Mythril symbolic analysis and ingest findings [target_path]",
+        source: "command",
+        template: PROMPT_MYTHRIL,
+        hints: hints(PROMPT_MYTHRIL),
       }
       commands[Default.FORGE] = {
         name: Default.FORGE,

@@ -168,6 +168,7 @@ const layer = Layer.effect(
                 state_update: "allow",
                 slither_parse: "allow",
                 aderyn_parse: "allow",
+                mythril_parse: "allow",
                 foundry_test: "allow",
                 contract_inspect: "allow",
                 storage_layout: "allow",
@@ -222,7 +223,7 @@ const layer = Layer.effect(
           static_analyst: {
             name: "static_analyst",
             steps: 100,
-            description: "Static analysis and automated tooling specialist (Slither, Aderyn, Solhint, Semgrep).",
+            description: "Static analysis and automated tooling specialist (Slither, Mythril, Solhint, Semgrep).",
             permission: Permission.merge(
               defaults,
               Permission.fromConfig({
@@ -236,6 +237,7 @@ const layer = Layer.effect(
                 state_update: "allow",
                 slither_parse: "allow",
                 aderyn_parse: "allow",
+                mythril_parse: "allow",
                 contract_inspect: "allow",
                 scope_check: "allow",
               }),
