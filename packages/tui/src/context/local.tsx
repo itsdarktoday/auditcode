@@ -221,7 +221,10 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
           }
         }
 
-        const provider = sync.data.provider[0]
+        const native = sync.data.provider.find(
+          (item) => item.id !== "antigravity" && item.id !== "codex" && item.id !== "grok",
+        )
+        const provider = native ?? sync.data.provider[0]
         if (!provider) return undefined
         const defaultModel = sync.data.provider_default[provider.id]
         const firstModel = Object.values(provider.models)[0]
@@ -267,7 +270,16 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
           const provider = sync.data.provider.find((item) => item.id === value.providerID)
           const info = provider?.models[value.modelID]
           return {
-            provider: provider?.name ?? value.providerID,
+            provider:
+              value.providerID === "antigravity"
+                ? "Antigravity (via agy)"
+                : value.providerID === "codex"
+                  ? "Codex (via ACP)"
+                  : value.providerID === "grok"
+                    ? "Grok (via ACP)"
+                    : value.providerID === "opencode" || value.providerID === "opencode-go"
+                      ? "auditcode"
+                      : (provider?.name ?? value.providerID),
             model: info?.name ?? value.modelID,
             reasoning: info?.capabilities?.reasoning ?? false,
           }

@@ -53,12 +53,10 @@ function View(props: { api: TuiPluginApi; sessionID: string }) {
                 ✕
               </text>
             </box>
-            <text fg={theme().textMuted}>AuditCode includes free models so you can start immediately.</text>
-            <text fg={theme().textMuted}>
-              Connect from 75+ providers to use other models, including Claude, GPT, Gemini etc
-            </text>
+            <text fg={theme().textMuted}>Choose Antigravity, ChatGPT, Grok, or an API key.</text>
+            <text fg={theme().textMuted}>Official agents keep their own sign-in. No token reuse.</text>
             <box flexDirection="row" gap={1} justifyContent="space-between">
-              <text fg={theme().text}>Connect provider</text>
+              <text fg={theme().text}>Choose provider</text>
               <text fg={theme().textMuted}>/connect</text>
             </box>
           </box>
@@ -69,10 +67,7 @@ function View(props: { api: TuiPluginApi; sessionID: string }) {
         <span style={{ fg: theme().text }}>{path().name}</span>
       </text>
       <text fg={theme().textMuted}>
-        <span style={{ fg: theme().success }}>•</span> <b>Audit</b>
-        <span style={{ fg: theme().text }}>
-          <b>Code</b>
-        </span>{" "}
+        <span style={{ fg: theme().primary }}>▸</span> <b>auditcode</b>{" "}
         <span>{props.api.app.version}</span>
       </text>
     </box>

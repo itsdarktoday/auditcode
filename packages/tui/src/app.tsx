@@ -27,6 +27,8 @@ import {
 import { TuiPathsProvider, TuiStartupProvider, TuiTerminalEnvironmentProvider, useTuiStartup } from "./context/runtime"
 import { DialogProvider, useDialog } from "./ui/dialog"
 import { DialogProvider as DialogProviderList } from "./component/dialog-provider"
+import { DialogSetup } from "./component/dialog-setup"
+import { ProviderRoute } from "@auditcode/core/provider-route"
 import { ErrorComponent } from "./component/error-component"
 import { PluginRouteMissing } from "./component/plugin-route-missing"
 import { ProjectProvider, useProject } from "./context/project"
@@ -56,6 +58,7 @@ import { DialogEngagementSelect, hasEngagements } from "./component/dialog-engag
 import { ThemeProvider, useTheme } from "./context/theme"
 import { Home } from "./routes/home"
 import { Session } from "./routes/session"
+import { Setup } from "./routes/setup"
 import { PromptHistoryProvider } from "./component/prompt/history"
 import { FrecencyProvider } from "./component/prompt/frecency"
 import { PromptStashProvider } from "./component/prompt/stash"
@@ -457,14 +460,14 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
     if (!terminalTitleEnabled() || Flag.OPENCODE_DISABLE_TERMINAL_TITLE) return
 
     if (route.data.type === "home") {
-      renderer.setTerminalTitle("AuditCode")
+      renderer.setTerminalTitle("auditcode")
       return
     }
 
     if (route.data.type === "session") {
       const session = sync.session.get(route.data.sessionID)
       if (!session || isDefaultTitle(session.title)) {
-        renderer.setTerminalTitle("AuditCode")
+        renderer.setTerminalTitle("auditcode")
         return
       }
 
@@ -543,22 +546,23 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
   let engagementDialogShown = false
   createEffect(() => {
     if (engagementDialogShown || sync.status !== "complete") return
+    if (route.data.type !== "home") return
+    if (!ProviderRoute.readRoute() || process.env.AUDITCODE_FORCE_SETUP === "1") return
     if (sync.data.provider.length === 0) return
     if (!hasEngagements()) return
     engagementDialogShown = true
     dialog.replace(() => <DialogEngagementSelect />)
   })
 
-  createEffect(
-    on(
-      () => sync.status === "complete" && sync.data.provider.length === 0,
-      (isEmpty, wasEmpty) => {
-        // only trigger when we transition into an empty-provider state
-        if (!isEmpty || wasEmpty) return
-        dialog.replace(() => <DialogProviderList />)
-      },
-    ),
-  )
+  let openedStartupRoute = false
+  createEffect(() => {
+    if (openedStartupRoute || sync.status !== "complete") return
+    openedStartupRoute = true
+    if (!ProviderRoute.readRoute() || process.env.AUDITCODE_FORCE_SETUP === "1") {
+      dialog.clear()
+      route.navigate({ type: "setup" })
+    }
+  })
 
   const connected = useConnected()
   const currentWorktreeWorkspace = createMemo(() => {
@@ -1153,6 +1157,9 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
           <Switch>
             <Match when={route.data.type === "home"}>
               <Home />
+            </Match>
+            <Match when={route.data.type === "setup"}>
+              <Setup />
             </Match>
             <Match when={route.data.type === "session"}>
               <Show when={route.data.type === "session" ? route.data.sessionID : undefined} keyed>

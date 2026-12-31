@@ -13,7 +13,7 @@
     "typecheck": "tsgo --noEmit"
   },
   "bin": {
-    "opencode": "./bin/opencode"
+    "auditcode-core": "./bin/opencode"
   },
   "exports": {
     "./effect/layer-node": "./src/effect/layer-node.ts",

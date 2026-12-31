@@ -62,6 +62,10 @@ import { EngagementSchema } from "@auditcode/core/engagement/schema"
 import { TaskGraph } from "@auditcode/core/engagement/task-graph"
 import { Orchestrator } from "@auditcode/core/engagement/orchestrator"
 import { BackgroundJob } from "@/background/job"
+import { acpAgentForProvider } from "@/provider/acp-route"
+import { cancelAcp, runAcpTurn } from "./acp-turn"
+import { Todo } from "./todo"
+
 import ORCHESTRATOR_MODE from "./prompt/orchestrator-mode.txt"
 
 const modeDirectives: Record<string, string> = {
@@ -203,6 +207,7 @@ const layer = Layer.effect(
     const database = yield* Database.Service
     const engagement = yield* EngagementStore.Service
     const background = yield* BackgroundJob.Service
+    const todos = yield* Todo.Service
     const { db } = database
     const ops = Effect.fn("SessionPrompt.ops")(function* () {
       return {
@@ -214,6 +219,7 @@ const layer = Layer.effect(
 
     const cancel = Effect.fn("SessionPrompt.cancel")(function* (sessionID: SessionID) {
       yield* Effect.logInfo("cancel", { "session.id": sessionID })
+      cancelAcp(sessionID)
       yield* state.cancel(sessionID)
     })
 
@@ -697,7 +703,9 @@ const layer = Layer.effect(
 
     const createUserMessage = Effect.fn("SessionPrompt.createUserMessage")(function* (input: PromptInput) {
       const agentName = input.agent
-      const ag = agentName ? yield* agents.get(agentName) : yield* agents.defaultInfo()
+      const known = agentName ? yield* agents.get(agentName) : yield* agents.defaultInfo()
+      const acpMode = !known && agentName && acpAgentForProvider(input.model?.providerID) ? agentName : undefined
+      const ag = known ?? (acpMode ? yield* agents.defaultInfo() : undefined)
       if (!ag) {
         const available = (yield* agents.list()).filter((a) => !a.hidden).map((a) => a.name)
         const hint = available.length ? ` Available agents: ${available.join(", ")}` : ""
@@ -722,7 +730,7 @@ const layer = Layer.effect(
         sessionID: input.sessionID,
         time: { created: Date.now() },
         tools: input.tools,
-        agent: ag.name,
+        agent: acpMode ?? ag.name,
         model: {
           providerID: model.providerID,
           modelID: model.modelID,
@@ -1154,7 +1162,8 @@ const layer = Layer.effect(
           if (current) return
           const targetDir = ctx.directory || ctx.worktree || process.cwd()
           const dirName = path.basename(targetDir) || "audit"
-          const baseName = dirName.replace(/[^a-zA-Z0-9_-]/g, "-")
+          const rawName = dirName.replace(/[^a-zA-Z0-9_-]/g, "-")
+          const baseName = rawName.toLowerCase() === "opencode" ? "auditcode" : rawName
 
           const selected = yield* engagement.readSelected(targetDir)
           if (selected === "__none__") return
@@ -1225,6 +1234,20 @@ const layer = Layer.effect(
           yield* engagement.setPhase("scope_recon")
           yield* engagement.setMode("auto")
         }).pipe(Effect.ignore)
+
+        const pending = yield* sessions.messages({ sessionID }).pipe(Effect.orDie)
+        const pendingUser = pending.findLast((message) => message.info.role === "user")
+        const acpAgent =
+          pendingUser?.info.role === "user" ? acpAgentForProvider(pendingUser.info.model.providerID) : undefined
+        if (acpAgent) {
+          yield* status.set(sessionID, { type: "busy" })
+          return yield* runAcpTurn({ sessionID, agent: acpAgent }).pipe(
+            Effect.provideService(Session.Service, sessions),
+            Effect.provideService(Permission.Service, permission),
+            Effect.provideService(Todo.Service, todos),
+            Effect.provideService(SessionStatus.Service, status),
+          )
+        }
 
         while (true) {
           yield* status.set(sessionID, { type: "busy" })
@@ -1877,6 +1900,21 @@ const layer = Layer.effect(
         command: input.command,
         agent: input.agent,
       })
+      const selected = input.model ? Provider.parseModel(input.model) : undefined
+      const acp = acpAgentForProvider(selected?.providerID)
+      if (acp) {
+        const { loadCatalog } = yield* Effect.promise(() => import("@/provider/acp-catalog"))
+        const catalog = yield* Effect.promise(() => loadCatalog(acp))
+        if (catalog?.commands.some((item) => item.name === input.command)) {
+          return yield* prompt({
+            sessionID: input.sessionID,
+            agent: input.agent,
+            model: input.model ? Provider.parseModel(input.model) : undefined,
+            variant: input.variant,
+            parts: [{ type: "text", text: `/${input.command}${input.arguments ? " " + input.arguments : ""}` }],
+          })
+        }
+      }
       const cmd = yield* commands.get(input.command)
       if (!cmd) {
         const available = (yield* commands.list()).map((c) => c.name)
@@ -2145,6 +2183,7 @@ export const node = LayerNode.make({
     Database.node,
     EngagementStore.node,
     BackgroundJob.node,
+    Todo.node,
   ],
 })
 

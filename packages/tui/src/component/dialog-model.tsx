@@ -38,7 +38,7 @@ export function DialogModel(props: { providerID?: string }) {
             key: item,
             value: { providerID: provider.id, modelID: model.id },
             title: model.name ?? item.modelID,
-            description: provider.name,
+            description: modelCategory(provider.id, provider.name),
             category,
             disabled: provider.id === "opencode" && model.id.includes("-nano"),
             footer: model.cost?.input === 0 && provider.id === "opencode" ? "Free" : undefined,
@@ -77,7 +77,7 @@ export function DialogModel(props: { providerID?: string }) {
             description: favorites.some((item) => item.providerID === provider.id && item.modelID === model)
               ? "(Favorite)"
               : undefined,
-            category: connected() ? provider.name : undefined,
+            category: connected() ? modelCategory(provider.id, provider.name) : undefined,
             disabled: provider.id === "opencode" && model.includes("-nano"),
             footer: info.cost?.input === 0 && provider.id === "opencode" ? "Free" : undefined,
             onSelect() {
@@ -181,6 +181,14 @@ export function DialogModel(props: { providerID?: string }) {
       current={local.model.current()}
     />
   )
+}
+
+function modelCategory(providerID: string, name: string) {
+  if (providerID === "antigravity") return "Antigravity (via agy)"
+  if (providerID === "codex") return "Codex (via ACP)"
+  if (providerID === "grok") return "Grok (via ACP)"
+  if (providerID === "opencode" || providerID === "opencode-go") return "auditcode"
+  return name
 }
 
 export function sortModelOptions<T extends { footer?: string; releaseDate: string | number; title: string }>(

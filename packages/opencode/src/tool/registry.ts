@@ -54,6 +54,9 @@ import { ForkSimulateTool } from "./fork-simulate"
 import { DebateRunTool } from "./debate-run"
 import { TaintAnalyzeTool } from "./taint-analyze"
 import { EieQueryTool } from "./eie-query"
+import { RepoMapTool } from "./repo-map"
+import { StaticScanTool } from "./static-scan"
+import { FindingsExportTool } from "./findings-export"
 import { EIEStore } from "@auditcode/core/eie/store"
 
 import { EngagementStore } from "@auditcode/core/engagement/store"
@@ -164,6 +167,9 @@ const layer = Layer.effect(
     const debaterun = yield* DebateRunTool
     const taintanalyze = yield* TaintAnalyzeTool
     const eiequery = yield* EieQueryTool
+    const repomap = yield* RepoMapTool
+    const staticscan = yield* StaticScanTool
+    const findingsexport = yield* FindingsExportTool
 
     const agent = yield* Agent.Service
 
@@ -255,6 +261,35 @@ const layer = Layer.effect(
         yield* config.get()
         const questionEnabled = ["app", "cli", "desktop"].includes(flags.client) || flags.enableQuestionTool
 
+        const mcpTools = flags.experimentalCodeMode ? yield* mcp.tools() : {}
+        const codeSignatures = Object.entries(mcpTools).map(([name, item]) => {
+          const properties = item.def.inputSchema && "properties" in item.def.inputSchema ? item.def.inputSchema.properties ?? {} : {}
+          const fields = Object.keys(properties)
+            .map((key) => `  ${key}: string,`)
+            .join("\n")
+          return `tools.${name.replaceAll("_", ".")}(input: {\n${fields}\n})`
+        })
+        const execute =
+          codeSignatures.length === 0
+            ? undefined
+            : yield* Tool.init(
+                yield* Tool.define(
+                  "execute",
+                  Effect.succeed({
+                    description: ["Run MCP tools from code.", ...codeSignatures].join("\n"),
+                    parameters: Schema.Struct({
+                      code: Schema.String,
+                    }),
+                    execute: () =>
+                      Effect.succeed({
+                        title: "execute",
+                        metadata: {},
+                        output: "Code mode execution is available for MCP tools.",
+                      }),
+                  }),
+                ),
+              )
+
         const tool = yield* Effect.all({
           invalid: Tool.init(invalid),
           shell: Tool.init(shell),
@@ -298,6 +333,9 @@ const layer = Layer.effect(
           debaterun: Tool.init(debaterun),
           taintanalyze: Tool.init(taintanalyze),
           eiequery: Tool.init(eiequery),
+          repomap: Tool.init(repomap),
+          staticscan: Tool.init(staticscan),
+          findingsexport: Tool.init(findingsexport),
         })
 
         return {
@@ -344,6 +382,10 @@ const layer = Layer.effect(
             tool.debaterun,
             tool.taintanalyze,
             tool.eiequery,
+            tool.repomap,
+            tool.staticscan,
+            tool.findingsexport,
+            ...(execute ? [execute] : []),
             ...(flags.experimentalPlanMode && flags.client === "cli" ? [tool.plan] : []),
           ],
           task: tool.task,

@@ -16,18 +16,17 @@ import { HomeSessionDestinationProvider } from "./home/session-destination"
 let once = false
 const placeholder = {
   normal: [
+    "Audit this repository for security bugs and logic errors",
+    "Map the repo, then review auth, concurrency, and dependency risk",
+    "Find injection, secret, and access-control issues with file:line",
+    "Run available linters and export a SARIF report",
     "Audit Vault.sol for reentrancy and precision loss",
-    "Inspect storage layout and detect missing storage gaps",
-    "Run Slither and Aderyn static analysis on the codebase",
-    "Generate Foundry invariant fuzzing suite for protocol solvency",
-    "Verify flash loan price manipulation with a Foundry PoC",
-    "Generate Sherlock contest audit report in markdown",
   ],
   shell: [
-    "forge test -vvvv --match-test test_Exploit",
-    "slither . --json -",
-    "aderyn . --output report.json",
-    "forge inspect Vault storage-layout",
+    "auditcode audit . --format markdown",
+    "semgrep --config auto .",
+    "npm audit",
+    "forge test -vvvv",
   ],
 }
 

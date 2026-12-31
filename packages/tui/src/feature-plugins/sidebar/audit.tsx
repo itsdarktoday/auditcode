@@ -195,7 +195,7 @@ function readCurrentAudit(projectDir?: string): AuditData | undefined {
     const pocs = Object.values(raw.pocs ?? {})
 
     return {
-      name: raw.name ?? name,
+      name: displayEngagementName(raw.name ?? name),
       phase: raw.current_phase ?? "scope_recon",
       contractsCount: contracts.length,
       totalSloc,
@@ -211,6 +211,52 @@ function readCurrentAudit(projectDir?: string): AuditData | undefined {
   } catch {
     return undefined
   }
+}
+
+function displayEngagementName(name: string) {
+  return name.toLowerCase() === "opencode" ? "auditcode" : name
+}
+
+function severityColor(severity: string, theme: { textMuted: unknown; error: unknown; warning: unknown; text?: unknown }) {
+  const value = severity.toLowerCase()
+  if (value === "critical") return theme.error
+  if (value === "high") return theme.warning
+  if (value === "medium") return theme.text ?? theme.warning
+  return theme.textMuted
+}
+
+function FindingsList(props: { projectDir: string; theme: { text: unknown; textMuted: unknown; error: unknown; warning: unknown } }) {
+  const findings = () => {
+    try {
+      const name = resolveEngagementName(props.projectDir)
+      if (!name) return []
+      const file = path.join(ENGAGEMENTS_DIR, name, "state.json")
+      if (!existsSync(file)) return []
+      const raw = JSON.parse(readFileSync(file, "utf-8")) as {
+        vulns?: Record<string, { id?: string; title?: string; severity?: string; evidence?: string; contract_name?: string; line_start?: number }>
+      }
+      return Object.values(raw.vulns ?? {})
+        .slice(0, 6)
+        .map((item) => ({
+          id: item.id ?? "",
+          title: item.title ?? "finding",
+          severity: item.severity ?? "medium",
+          loc: item.evidence || (item.contract_name ? `${item.contract_name}:${item.line_start ?? 1}` : ""),
+        }))
+    } catch {
+      return []
+    }
+  }
+
+  return (
+    <box>
+      {findings().map((item) => (
+        <text fg={severityColor(item.severity, props.theme) as never}>
+          {item.severity.slice(0, 1).toUpperCase()} {item.loc} {item.title}
+        </text>
+      ))}
+    </box>
+  )
 }
 
 function View(props: { api: TuiPluginApi; session_id?: string }) {
@@ -249,11 +295,12 @@ function View(props: { api: TuiPluginApi; session_id?: string }) {
               {a().contractsCount} contracts {a().totalSloc > 0 ? `(${a().totalSloc.toLocaleString()} SLOC)` : ""}
             </text>
             <box flexDirection="row" gap={1}>
-              <text fg={theme().error}>🔴 {a().critical}</text>
-              <text fg={theme().warning}>🟠 {a().high}</text>
-              <text fg={theme().info}>🟡 {a().medium}</text>
-              <text fg={theme().textMuted}>🔵 {a().low}</text>
+              <text fg={theme().error}>C {a().critical}</text>
+              <text fg={theme().warning}>H {a().high}</text>
+              <text fg={theme().info}>M {a().medium}</text>
+              <text fg={theme().textMuted}>L {a().low}</text>
             </box>
+            <FindingsList projectDir={currentDir()} theme={theme()} />
             <Show when={a().invariantsCount > 0 || a().pocsCount > 0}>
               <text fg={theme().textMuted}>
                 {a().invariantsCount} invariants • {a().pocsCount} PoCs

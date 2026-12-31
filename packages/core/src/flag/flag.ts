@@ -5,6 +5,12 @@ export function truthy(key: string) {
   return value === "true" || value === "1"
 }
 
+for (const [key, value] of Object.entries(process.env)) {
+  if (!key.startsWith("AUDITCODE_") || value === undefined) continue
+  const legacy = "OPENCODE_" + key.slice("AUDITCODE_".length)
+  if (process.env[legacy] === undefined) process.env[legacy] = value
+}
+
 const copy = process.env["OPENCODE_EXPERIMENTAL_DISABLE_COPY_ON_SELECT"]
 const fff = process.env["OPENCODE_DISABLE_FFF"]
 
