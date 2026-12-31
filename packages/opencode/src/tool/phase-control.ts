@@ -80,7 +80,7 @@ function evaluateQualityGate(state: EngagementSchema.State, fromPhase: Engagemen
     case "enumeration": {
       const topVulns = Object.keys(state.vulns ?? {}).length
       if (topVulns === 0 && s.vulnerabilities === 0) {
-        warnings.push("No findings recorded from static analysis — run slither_parse or aderyn_parse")
+        warnings.push("No findings recorded from static analysis — run slither_parse or mythril_parse")
       }
       break
     }

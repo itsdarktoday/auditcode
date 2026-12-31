@@ -1,0 +1,1 @@
+Runs Mythril symbolic execution (`myth analyze -o jsonv2`) or parses a Mythril JSON report into audit state. Records SWC id, severity, file:line, function, and a transaction-sequence hint. Skips with a note if `myth` is not installed. Deduplicates findings already reported by Slither.

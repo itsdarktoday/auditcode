@@ -44,6 +44,7 @@ import { TunnelManageTool } from "./tunnel-manage"
 import { AttackPathSuggestTool } from "./attack-path-suggest"
 import { SlitherParseTool } from "./slither-parse"
 import { AderynParseTool } from "./aderyn-parse"
+import { MythrilParseTool } from "./mythril-parse"
 import { FoundryTestTool } from "./foundry-test"
 import { ContractInspectTool } from "./contract-inspect"
 import { StorageLayoutTool } from "./storage-layout"
@@ -157,6 +158,7 @@ const layer = Layer.effect(
     const attackpathsuggest = yield* AttackPathSuggestTool
     const slitherparse = yield* SlitherParseTool
     const aderynparse = yield* AderynParseTool
+    const mythrilparse = yield* MythrilParseTool
     const foundrytest = yield* FoundryTestTool
     const contractinspect = yield* ContractInspectTool
     const storagelayout = yield* StorageLayoutTool
@@ -323,6 +325,7 @@ const layer = Layer.effect(
           attackpathsuggest: Tool.init(attackpathsuggest),
           slitherparse: Tool.init(slitherparse),
           aderynparse: Tool.init(aderynparse),
+          mythrilparse: Tool.init(mythrilparse),
           foundrytest: Tool.init(foundrytest),
           contractinspect: Tool.init(contractinspect),
           storagelayout: Tool.init(storagelayout),
@@ -372,6 +375,7 @@ const layer = Layer.effect(
             tool.attackpathsuggest,
             tool.slitherparse,
             tool.aderynparse,
+            tool.mythrilparse,
             tool.foundrytest,
             tool.contractinspect,
             tool.storagelayout,

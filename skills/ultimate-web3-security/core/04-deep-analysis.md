@@ -83,7 +83,8 @@ Activate the specialized engine matching the target's archetype:
 Run available static analyzers to generate raw candidate leads:
 - Slither (`slither . --exclude-dependencies`) → Broad structural checks.
 - Semgrep (`semgrep --config {SKILL_DIR}/tools/semgrep.md`) → Precision patterns.
-- Aderyn (`aderyn .`) → Rust/Solidity vulnerability patterns.
+- Mythril (`myth analyze Contract.sol -o jsonv2`) → Symbolic execution for EVM bytecode.
+- Aderyn (`aderyn .`) → Retired. Use only if the binary is already installed.
 - CodeQL → Data-flow taint analysis.
 
 *Rule:* Every tool alert is a **LEAD** — it MUST be verified through the manual reasoning model before promotion.

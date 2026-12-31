@@ -1,1 +1,1 @@
-Run `aderyn_parse(run_aderyn: true)` to execute Cyfrin Aderyn AST analysis and ingest findings into audit state.
+Aderyn is retired. Run `aderyn_parse(run_aderyn: true)` only if `aderyn` is already installed. If it is missing, skip it and use `slither_parse` plus `mythril_parse`.

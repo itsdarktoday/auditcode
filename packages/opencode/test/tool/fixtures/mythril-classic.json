@@ -1,0 +1,21 @@
+{
+  "success": true,
+  "error": null,
+  "issues": [
+    {
+      "title": "Unchecked CALL Return Value",
+      "swc-id": "104",
+      "contract": "Vault",
+      "description": "The return value of an external call is not checked.",
+      "function": "withdraw(uint256)",
+      "severity": "Medium",
+      "filename": "src/Vault.sol",
+      "lineno": 42,
+      "tx_sequence": {
+        "steps": [
+          { "name": "withdraw(uint256)", "resolved_input": [5] }
+        ]
+      }
+    }
+  ]
+}

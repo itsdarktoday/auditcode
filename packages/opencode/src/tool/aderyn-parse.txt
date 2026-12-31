@@ -1,1 +1,1 @@
-Runs Cyfrin Aderyn AST static analysis or parses Aderyn JSON report output directly into AuditCode audit state.
+Legacy optional parser for Cyfrin Aderyn reports. Aderyn is retired and is not installed by auditcode. If `aderyn` is missing, the tool skips with a note and analysis continues with Slither and Mythril.

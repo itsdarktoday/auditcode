@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Multi-Scanner Static Analysis Aggregator for ultimate-web3-security.
-Runs Slither, Aderyn, Semgrep, and 4nalyzer, aggregating high-signal findings into candidate seeds for leads.md.
+Runs Slither, Mythril, and optional legacy Aderyn, aggregating high-signal findings into candidate seeds for leads.md.
 """
 
 import os
@@ -42,9 +42,38 @@ def run_slither(target_dir, output_file):
             print(f"Error parsing Slither output: {e}")
     return findings
 
+def run_mythril(target_dir, output_file):
+    if not shutil.which("myth"):
+        print("Mythril not found, skipping.")
+        return []
+    print("Running Mythril...")
+    findings = []
+    for path in Path(target_dir).rglob("*.sol"):
+        if any(part in {"lib", "test", "node_modules", "out"} for part in path.parts):
+            continue
+        code, stdout, _stderr = run_cmd(f"myth analyze {path} -o jsonv2 --execution-timeout 90", cwd=target_dir)
+        if not stdout.strip():
+            continue
+        try:
+            data = json.loads(stdout[stdout.find("["):] if "[" in stdout else stdout)
+        except Exception:
+            continue
+        reports = data if isinstance(data, list) else [data]
+        for report in reports:
+            for issue in report.get("issues", []):
+                findings.append({
+                    "tool": "mythril",
+                    "check": issue.get("swcID") or issue.get("swc-id") or issue.get("title", ""),
+                    "impact": issue.get("severity", "Medium"),
+                    "description": str(issue.get("description", "")),
+                })
+        if len(findings) > 40:
+            break
+    return findings
+
 def run_aderyn(target_dir, output_file):
     if not shutil.which("aderyn"):
-        print("⚠️ Aderyn not found, skipping.")
+        print("Aderyn is retired and not installed, skipping.")
         return []
     print("🔍 Running Aderyn...")
     json_path = output_file.parent / "aderyn.json"
@@ -75,6 +104,7 @@ def main():
     seeds_file = out_dir / "static_leads.md"
     all_findings = []
     all_findings.extend(run_slither(target_dir, seeds_file))
+    all_findings.extend(run_mythril(target_dir, seeds_file))
     all_findings.extend(run_aderyn(target_dir, seeds_file))
 
     with open(seeds_file, 'w', encoding='utf-8') as f:
