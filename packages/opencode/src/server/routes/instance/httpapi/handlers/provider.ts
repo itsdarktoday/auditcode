@@ -2,7 +2,8 @@ import { ProviderAuth } from "@/provider/auth"
 import { Config } from "@/config/config"
 import { ModelsDev } from "@auditcode/core/models-dev"
 import { Provider } from "@/provider/provider"
-import { activeAcpAgent, withAcpProvider } from "@/provider/acp-route"
+import { activeAcpAgent, refreshAcpProvider, withAcpProvider } from "@/provider/acp-route"
+import { readSelection } from "@/provider/acp-catalog"
 
 import { mapValues } from "remeda"
 import { Effect, Schema } from "effect"
@@ -53,12 +54,14 @@ export const providerHandlers = HttpApiBuilder.group(InstanceHttpApi, "provider"
         connected,
       )
       const agent = activeAcpAgent()
+      if (agent) yield* Effect.promise(() => refreshAcpProvider(agent))
       const listed = withAcpProvider(Object.values(providers).map(Provider.toPublicInfo), agent)
+      const selected = agent ? (readSelection(agent).model ?? Object.keys(listed[0]?.models ?? {})[0]) : undefined
       return {
         all: listed,
         default: {
           ...Provider.defaultModelIDs(providers),
-          ...(agent ? { [agent]: "acp" } : {}),
+          ...(agent && selected ? { [agent]: selected } : {}),
         },
         connected: agent ? [agent, ...Object.keys(connected).filter((id) => id !== agent)] : Object.keys(connected),
       }

@@ -9,11 +9,14 @@ import { Session } from "./session"
 import { Todo } from "./todo"
 import { SessionStatus } from "./status"
 import { acpProviderLabel } from "@/provider/acp-route"
+import { readSelection, readSessionMap, rememberCatalog, writeSelection, writeSessionMap } from "@/provider/acp-catalog"
+import type { AcpCatalog } from "@auditcode/core/acp/catalog"
 
 type Live = {
   client: AcpClient
   acpSession: string
   agent: AcpAgentID
+  catalog: AcpCatalog
 }
 
 const live = new Map<string, Live>()
@@ -55,6 +58,7 @@ export const runAcpTurn = Effect.fn("SessionAcp.run")(function* (input: {
   const messages = yield* sessions.messages({ sessionID: input.sessionID }).pipe(Effect.orDie)
   const lastUser = messages.findLast((message) => message.info.role === "user")
   if (!lastUser || lastUser.info.role !== "user") throw new Error("ACP turn is missing the user message")
+  const user = lastUser.info
 
   const prompt = userText(lastUser)
   if (Session.isDefaultTitle(session.title) && prompt) {
@@ -109,9 +113,21 @@ export const runAcpTurn = Effect.fn("SessionAcp.run")(function* (input: {
       if (!mockEnabled() && init.authMethods?.length) {
         yield* Effect.promise(() => client.authenticate(init.authMethods![0]!.id)).pipe(Effect.ignore)
       }
-      const acpSession = yield* Effect.promise(() => client.newSession())
-      current = { client, acpSession, agent: input.agent }
+      const saved = readSessionMap()[input.sessionID]
+      const catalog = yield* Effect.promise(async () => {
+        if (saved) {
+          const resumed = await client.resumeSession(saved).catch(() => undefined)
+          if (resumed?.sessionId) return resumed
+          const loaded = await client.loadSession(saved).catch(() => undefined)
+          if (loaded?.sessionId) return loaded
+        }
+        return client.openSession()
+      })
+      rememberCatalog(input.agent, catalog)
+      writeSessionMap(input.sessionID, catalog.sessionId)
+      current = { client, acpSession: catalog.sessionId, agent: input.agent, catalog }
       live.set(input.sessionID, current)
+      yield* Effect.promise(() => applySelection(current!, user.model.modelID, user.agent))
     } catch (error) {
       client.close()
       const message = error instanceof Error ? error.message : "Could not start the ACP session."
@@ -128,6 +144,8 @@ export const runAcpTurn = Effect.fn("SessionAcp.run")(function* (input: {
     }
   }
 
+  yield* Effect.promise(() => applySelection(current!, user.model.modelID, user.agent))
+
   const queue: AcpEvent[] = []
   let wake: (() => void) | undefined
   current.client.onEvent((event) => {
@@ -137,6 +155,7 @@ export const runAcpTurn = Effect.fn("SessionAcp.run")(function* (input: {
 
   let textPart: SessionV1.TextPart | undefined
   let thoughtPart: SessionV1.ReasoningPart | undefined
+  let sawContent = false
   const tools = new Map<string, SessionV1.ToolPart>()
 
   const closeText = Effect.fn("SessionAcp.closeText")(function* () {
@@ -153,8 +172,13 @@ export const runAcpTurn = Effect.fn("SessionAcp.run")(function* (input: {
     thoughtPart = undefined
   })
 
-  const appendText = Effect.fn("SessionAcp.appendText")(function* (chunk: string) {
+  const appendText = Effect.fn("SessionAcp.appendText")(function* (chunk: string, replace = false) {
     yield* closeThought()
+    if (replace && textPart) {
+      textPart = { ...textPart, text: chunk }
+      yield* sessions.updatePart(textPart)
+      return
+    }
     if (!textPart) {
       textPart = {
         id: PartID.ascending(),
@@ -177,8 +201,13 @@ export const runAcpTurn = Effect.fn("SessionAcp.run")(function* (input: {
     })
   })
 
-  const appendThought = Effect.fn("SessionAcp.appendThought")(function* (chunk: string) {
+  const appendThought = Effect.fn("SessionAcp.appendThought")(function* (chunk: string, replace = false) {
     yield* closeText()
+    if (replace && thoughtPart) {
+      thoughtPart = { ...thoughtPart, text: chunk }
+      yield* sessions.updatePart(thoughtPart)
+      return
+    }
     if (!thoughtPart) {
       thoughtPart = {
         id: PartID.ascending(),
@@ -215,7 +244,7 @@ export const runAcpTurn = Effect.fn("SessionAcp.run")(function* (input: {
       messageID: assistant.id,
       type: "tool",
       callID: event.id,
-      tool: toolName(event.kind, event.title),
+      tool: event.diff ? "edit" : toolName(event.kind, event.title),
       state: done
         ? failed
           ? {
@@ -227,9 +256,9 @@ export const runAcpTurn = Effect.fn("SessionAcp.run")(function* (input: {
           : {
               status: "completed",
               input: toolInput,
-              output: event.output ?? event.title,
+              output: event.output ?? event.diff ?? event.title,
               title: event.title,
-              metadata: {},
+              metadata: event.diff ? { diff: event.diff } : {},
               time: { start: started, end: Date.now() },
             }
         : {
@@ -244,9 +273,23 @@ export const runAcpTurn = Effect.fn("SessionAcp.run")(function* (input: {
   })
 
   const handle = Effect.fn("SessionAcp.event")(function* (event: AcpEvent) {
-    if (event.type === "message") yield* appendText(event.text)
-    if (event.type === "thought") yield* appendThought(event.text)
-    if (event.type === "tool") yield* applyTool(event)
+    if (event.type === "message") {
+      sawContent = true
+      yield* appendText(event.text, event.replace)
+    }
+    if (event.type === "thought") {
+      sawContent = true
+      yield* appendThought(event.text, event.replace)
+    }
+    if (event.type === "tool") {
+      sawContent = true
+      yield* applyTool(event)
+    }
+    if (event.type === "commands" && current) {
+      current.catalog = { ...current.catalog, commands: event.commands }
+      rememberCatalog(input.agent, current.catalog)
+    }
+    if (event.type === "mode") writeSelection(input.agent, { mode: event.modeId })
     if (event.type === "plan") {
       yield* todos.update({
         sessionID: input.sessionID,
@@ -257,8 +300,9 @@ export const runAcpTurn = Effect.fn("SessionAcp.run")(function* (input: {
         })),
       })
     }
-    if (event.type === "status" || event.type === "auth") {
-      yield* appendText((textPart ? "\n\n" : "") + (event.type === "auth" ? `Sign in: ${event.url}` : event.text))
+    if (event.type === "auth") {
+      sawContent = true
+      yield* appendText((textPart ? "\n\n" : "") + `Sign in: ${event.url}`)
     }
     if (event.type === "permission") {
       const allowed = yield* permission
@@ -331,7 +375,7 @@ export const runAcpTurn = Effect.fn("SessionAcp.run")(function* (input: {
     yield* closeText()
     yield* finish(message)
   } else {
-    if (!textPart && tools.size === 0) {
+    if (!sawContent) {
       yield* appendText("The ACP agent finished without a reply.")
       yield* closeText()
     }
@@ -340,6 +384,27 @@ export const runAcpTurn = Effect.fn("SessionAcp.run")(function* (input: {
 
   return yield* lastAssistant(sessions, input.sessionID)
 })
+
+async function applySelection(current: Live, modelID: string, modeID: string) {
+  const selection = readSelection(current.agent)
+  const model = current.catalog.models.some((item) => item.id === modelID)
+    ? modelID
+    : selection.model ?? current.catalog.currentModelId
+  const mode = current.catalog.modes.some((item) => item.id === modeID)
+    ? modeID
+    : selection.mode ?? current.catalog.currentModeId
+  if (model && model !== "acp" && model !== current.catalog.currentModelId) {
+    if (current.catalog.setConfigOption) await current.client.setConfigOption(current.acpSession, "model", model).catch(() => undefined)
+    else await current.client.setModel(current.acpSession, model).catch(() => undefined)
+    current.catalog.currentModelId = model
+  }
+  if (mode && mode !== current.catalog.currentModeId) {
+    if (current.catalog.setConfigOption) await current.client.setConfigOption(current.acpSession, "mode", mode).catch(() => undefined)
+    else await current.client.setMode(current.acpSession, mode).catch(() => undefined)
+    current.catalog.currentModeId = mode
+  }
+  if (model || mode) writeSelection(current.agent, { model, mode })
+}
 
 const lastAssistant = Effect.fn("SessionAcp.lastAssistant")(function* (sessions: Session.Interface, sessionID: SessionID) {
   const messages = yield* sessions.messages({ sessionID }).pipe(Effect.orDie)

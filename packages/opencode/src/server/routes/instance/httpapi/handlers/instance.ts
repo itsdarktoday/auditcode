@@ -1,5 +1,7 @@
 import { Agent } from "@/agent/agent"
 import { Command } from "@/command"
+import { activeAcpAgent } from "@/provider/acp-route"
+import { loadCatalog } from "@/provider/acp-catalog"
 import * as InstanceState from "@/effect/instance-state"
 import { Format } from "@/format"
 import { Global } from "@auditcode/core/global"
@@ -74,11 +76,35 @@ export const instanceHandlers = HttpApiBuilder.group(InstanceHttpApi, "instance"
     })
 
     const getCommand = Effect.fn("InstanceHttpApi.command")(function* () {
-      return yield* command.list()
+      const listed = yield* command.list()
+      const agent = activeAcpAgent()
+      if (!agent) return listed
+      const catalog = yield* Effect.promise(() => loadCatalog(agent))
+      const extra = (catalog?.commands ?? []).flatMap((item) =>
+        listed.some((command) => command.name === item.name)
+          ? []
+          : [{ name: item.name, description: item.description, template: "", hints: [] }],
+      )
+      return [...listed, ...extra]
     })
 
     const getAgent = Effect.fn("InstanceHttpApi.agent")(function* () {
-      return yield* agent.list()
+      const listed = yield* agent.list()
+      const current = activeAcpAgent()
+      if (!current) return listed
+      const catalog = yield* Effect.promise(() => loadCatalog(current))
+      const currentMode = catalog?.currentModeId
+      const modes = [...(catalog?.modes ?? [])]
+        .sort((left, right) => Number(right.id === currentMode) - Number(left.id === currentMode))
+        .map((mode) => ({
+        name: mode.id,
+        description: mode.description ?? mode.name,
+        mode: "primary" as const,
+        native: false,
+        permission: [],
+        options: {},
+      }))
+      return [...modes, ...listed.filter((item) => !modes.some((mode) => mode.name === item.name))]
     })
 
     const getSkill = Effect.fn("InstanceHttpApi.skill")(function* () {

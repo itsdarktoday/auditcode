@@ -3,6 +3,9 @@ import fs from "node:fs"
 import path from "node:path"
 import readline from "node:readline"
 import type { AcpLaunch } from "./launch"
+import { contentText, parseCatalog, parseCommands, type AcpCatalog } from "./catalog"
+
+export type { AcpCatalog }
 
 export type JsonRpc = {
   jsonrpc?: string
@@ -21,8 +24,8 @@ export type AcpInitialize = {
 }
 
 export type AcpEvent =
-  | { type: "message"; text: string }
-  | { type: "thought"; text: string }
+  | { type: "message"; text: string; replace?: boolean }
+  | { type: "thought"; text: string; replace?: boolean }
   | {
       type: "tool"
       id: string
@@ -31,8 +34,11 @@ export type AcpEvent =
       status?: string
       input?: Record<string, unknown>
       output?: string
+      diff?: string
     }
   | { type: "plan"; entries: Array<{ content: string; status?: string; priority?: string }> }
+  | { type: "commands"; commands: Array<{ name: string; description?: string }> }
+  | { type: "mode"; modeId: string }
   | { type: "permission"; id: number; title: string; options: Array<{ optionId: string; name: string }> }
   | { type: "status"; text: string }
   | { type: "auth"; url: string }
@@ -104,12 +110,14 @@ export class AcpClient {
   }
 
   private onUpdate(params: Record<string, unknown>) {
-    const update = (params.update ?? {}) as Record<string, unknown>
-    const kind = String(update.sessionUpdate ?? "")
-    const content = update.content as { text?: string } | undefined
-    if (kind === "agent_message_chunk" && content?.text) this.handler?.({ type: "message", text: content.text })
-    else if (kind === "agent_thought_chunk" && content?.text) this.handler?.({ type: "thought", text: content.text })
-    else if (kind === "tool_call" || kind === "tool_call_update") {
+    const update = (params.update ?? params) as Record<string, unknown>
+    const kind = String(update.sessionUpdate ?? update.session_update ?? "")
+    const text = contentText(update.content) || contentText(update.text)
+    if ((kind === "agent_message_chunk" || kind === "agent_message") && text) {
+      this.handler?.({ type: "message", text, replace: kind === "agent_message" })
+    } else if ((kind === "agent_thought_chunk" || kind === "agent_thought") && text) {
+      this.handler?.({ type: "thought", text, replace: kind === "agent_thought" })
+    } else if (kind === "tool_call" || kind === "tool_call_update") {
       this.handler?.({
         type: "tool",
         id: String(update.toolCallId ?? update.title ?? "tool"),
@@ -118,7 +126,12 @@ export class AcpClient {
         status: typeof update.status === "string" ? update.status : undefined,
         input: toolInput(update),
         output: toolOutput(update),
+        diff: toolDiff(update),
       })
+    } else if (kind === "available_commands_update" || kind === "available_commands") {
+      this.handler?.({ type: "commands", commands: parseCommands(update.availableCommands ?? update.commands) })
+    } else if (kind === "current_mode_update" && typeof update.currentModeId === "string") {
+      this.handler?.({ type: "mode", modeId: update.currentModeId })
     } else if (kind === "plan") {
       const entries = Array.isArray(update.entries) ? update.entries : []
       this.handler?.({
@@ -267,13 +280,48 @@ export class AcpClient {
   }
 
   async newSession() {
+    const session = await this.openSession()
+    return session.sessionId
+  }
+
+  async openSession(): Promise<AcpCatalog> {
     const response = await this.request("session/new", { cwd: this.cwd, mcpServers: [] })
     if (response.error) {
       const error = new Error(response.error.message ?? "session/new failed") as Error & { code?: number }
       error.code = response.error.code
       throw error
     }
-    return String(response.result?.sessionId ?? "")
+    return parseCatalog(response.result)
+  }
+
+  async loadSession(sessionId: string) {
+    const response = await this.request("session/load", { sessionId, cwd: this.cwd, mcpServers: [] })
+    if (response.error) throw new Error(response.error.message ?? "session/load failed")
+    return parseCatalog({ sessionId, ...(response.result ?? {}) })
+  }
+
+  async resumeSession(sessionId: string) {
+    const response = await this.request("session/resume", { sessionId, cwd: this.cwd, mcpServers: [] })
+    if (response.error) throw new Error(response.error.message ?? "session/resume failed")
+    return parseCatalog({ sessionId, ...(response.result ?? {}) })
+  }
+
+  async setModel(sessionId: string, modelId: string) {
+    const response = await this.request("session/set_model", { sessionId, modelId })
+    if (response.error) throw new Error(response.error.message ?? "session/set_model failed")
+    return response.result ?? {}
+  }
+
+  async setMode(sessionId: string, modeId: string) {
+    const response = await this.request("session/set_mode", { sessionId, modeId })
+    if (response.error) throw new Error(response.error.message ?? "session/set_mode failed")
+    return response.result ?? {}
+  }
+
+  async setConfigOption(sessionId: string, configId: string, value: string) {
+    const response = await this.request("session/set_config_option", { sessionId, configId, value })
+    if (response.error) throw new Error(response.error.message ?? "session/set_config_option failed")
+    return parseCatalog({ sessionId, ...(response.result ?? {}) })
   }
 
   cancel(sessionId: string) {
@@ -304,6 +352,21 @@ function toolInput(update: Record<string, unknown>) {
     return { filePath: (first as { path: string }).path }
   }
   return undefined
+}
+
+function toolDiff(update: Record<string, unknown>) {
+  const content = Array.isArray(update.content) ? update.content : []
+  const diffs = content.flatMap((item) => {
+    if (!item || typeof item !== "object") return []
+    const row = item as { type?: unknown; path?: unknown; oldText?: unknown; newText?: unknown; diff?: unknown }
+    if (typeof row.diff === "string") return [row.diff]
+    if (row.type !== "diff") return []
+    const path = typeof row.path === "string" ? row.path : "file"
+    const before = typeof row.oldText === "string" ? row.oldText : ""
+    const after = typeof row.newText === "string" ? row.newText : ""
+    return [`--- ${path}\n+++ ${path}\n${before}\n${after}`]
+  })
+  return diffs.join("\n") || undefined
 }
 
 function toolOutput(update: Record<string, unknown>) {

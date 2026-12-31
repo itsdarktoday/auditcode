@@ -703,7 +703,9 @@ const layer = Layer.effect(
 
     const createUserMessage = Effect.fn("SessionPrompt.createUserMessage")(function* (input: PromptInput) {
       const agentName = input.agent
-      const ag = agentName ? yield* agents.get(agentName) : yield* agents.defaultInfo()
+      const known = agentName ? yield* agents.get(agentName) : yield* agents.defaultInfo()
+      const acpMode = !known && agentName && activeAcpAgent() ? agentName : undefined
+      const ag = known ?? (acpMode ? yield* agents.defaultInfo() : undefined)
       if (!ag) {
         const available = (yield* agents.list()).filter((a) => !a.hidden).map((a) => a.name)
         const hint = available.length ? ` Available agents: ${available.join(", ")}` : ""
@@ -728,7 +730,7 @@ const layer = Layer.effect(
         sessionID: input.sessionID,
         time: { created: Date.now() },
         tools: input.tools,
-        agent: ag.name,
+        agent: acpMode ?? ag.name,
         model: {
           providerID: model.providerID,
           modelID: model.modelID,
@@ -1895,6 +1897,20 @@ const layer = Layer.effect(
         command: input.command,
         agent: input.agent,
       })
+      const acp = activeAcpAgent()
+      if (acp) {
+        const { loadCatalog } = yield* Effect.promise(() => import("@/provider/acp-catalog"))
+        const catalog = yield* Effect.promise(() => loadCatalog(acp))
+        if (catalog?.commands.some((item) => item.name === input.command)) {
+          return yield* prompt({
+            sessionID: input.sessionID,
+            agent: input.agent,
+            model: input.model ? Provider.parseModel(input.model) : undefined,
+            variant: input.variant,
+            parts: [{ type: "text", text: `/${input.command}${input.arguments ? " " + input.arguments : ""}` }],
+          })
+        }
+      }
       const cmd = yield* commands.get(input.command)
       if (!cmd) {
         const available = (yield* commands.list()).map((c) => c.name)

@@ -13,7 +13,10 @@ describe("ACP client", () => {
     })
     try {
       await client.initialize()
-      const sessionId = await client.newSession()
+      const session = await client.openSession()
+      expect(session.models.map((model) => model.name)).toContain("Gemini 3 Flash")
+      expect(session.modes.map((mode) => mode.id)).toContain("code")
+      const sessionId = session.sessionId
       await client.prompt(sessionId, "audit the package")
       const text = chunks.join("")
       expect(chunks.length).toBeGreaterThan(1)
@@ -21,6 +24,22 @@ describe("ACP client", () => {
       expect(text).toContain("Chunks are joined into one reply")
       expect(text).not.toContain("agent ")
       expect(tools.some((item) => item.startsWith("Read package.json"))).toBe(true)
+    } finally {
+      client.close()
+    }
+  })
+
+  test("keeps a text-only Antigravity reply", async () => {
+    const client = new AcpClient(mockLaunch())
+    const chunks: string[] = []
+    client.onEvent((event) => {
+      if (event.type === "message") chunks.push(event.text)
+    })
+    try {
+      await client.initialize()
+      const sessionId = await client.newSession()
+      await client.prompt(sessionId, "hi")
+      expect(chunks.join("")).toBe("Hi! How can I help you today?")
     } finally {
       client.close()
     }

@@ -1,6 +1,7 @@
 import { Config } from "@/config/config"
 import { Provider } from "@/provider/provider"
-import { activeAcpAgent, withAcpProvider } from "@/provider/acp-route"
+import { activeAcpAgent, refreshAcpProvider, withAcpProvider } from "@/provider/acp-route"
+import { readSelection } from "@/provider/acp-catalog"
 import * as InstanceState from "@/effect/instance-state"
 import { Effect } from "effect"
 import { HttpApiBuilder } from "effect/unstable/httpapi"
@@ -24,13 +25,15 @@ export const configHandlers = HttpApiBuilder.group(InstanceHttpApi, "config", (h
 
     const providers = Effect.fn("ConfigHttpApi.providers")(function* () {
       const providers = yield* providerSvc.list()
-      const listed = withAcpProvider(Object.values(providers).map(Provider.toPublicInfo))
       const agent = activeAcpAgent()
+      if (agent) yield* Effect.promise(() => refreshAcpProvider(agent))
+      const listed = withAcpProvider(Object.values(providers).map(Provider.toPublicInfo))
+      const selected = agent ? (readSelection(agent).model ?? Object.keys(listed[0]?.models ?? {})[0]) : undefined
       return {
         providers: listed,
         default: {
           ...Provider.defaultModelIDs(providers),
-          ...(agent ? { [agent]: "acp" } : {}),
+          ...(agent && selected ? { [agent]: selected } : {}),
         },
       }
     })

@@ -4,6 +4,8 @@
  */
 const sessions = new Set<string>()
 const waiting = new Map<number, () => void>()
+let currentModel = "gemini-3-flash"
+let currentMode = "code"
 
 function send(message: unknown) {
   process.stdout.write(JSON.stringify(message) + "\n")
@@ -33,11 +35,77 @@ const markdown = [
   "This session is simulated. No provider login was used.",
 ]
 
+function sessionState(sessionId: string) {
+  return {
+    sessionId,
+    models: {
+      currentModelId: currentModel,
+      availableModels: [
+        { modelId: "gemini-3-flash", name: "Gemini 3 Flash", description: "Fast Antigravity model" },
+        { modelId: "gemini-3.1-pro", name: "Gemini 3.1 Pro", description: "Higher capability Antigravity model" },
+        { modelId: "gemini-3.5-flash", name: "Gemini 3.5 Flash", description: "Latest Flash model" },
+      ],
+    },
+    modes: {
+      currentModeId: currentMode,
+      availableModes: [
+        { id: "ask", name: "Ask", description: "Request permission before changes" },
+        { id: "code", name: "Code", description: "Write and modify code" },
+        { id: "plan", name: "Plan", description: "Plan without editing" },
+      ],
+    },
+    configOptions: [
+      {
+        configId: "model",
+        name: "Model",
+        category: "model",
+        type: "select",
+        currentValue: currentModel,
+        options: [
+          { value: "gemini-3-flash", name: "Gemini 3 Flash" },
+          { value: "gemini-3.1-pro", name: "Gemini 3.1 Pro" },
+          { value: "gemini-3.5-flash", name: "Gemini 3.5 Flash" },
+        ],
+      },
+      {
+        configId: "mode",
+        name: "Mode",
+        category: "mode",
+        type: "select",
+        currentValue: currentMode,
+        options: [
+          { value: "ask", name: "Ask" },
+          { value: "code", name: "Code" },
+          { value: "plan", name: "Plan" },
+        ],
+      },
+    ],
+    availableCommands: [
+      { name: "usage", description: "Show session usage" },
+      { name: "plan", description: "Switch to plan mode" },
+    ],
+  }
+}
+
 async function answer(sessionId: string, text: string, promptId: number) {
   update(sessionId, {
+    sessionUpdate: "available_commands_update",
+    availableCommands: sessionState(sessionId).availableCommands,
+  })
+  update(sessionId, {
     sessionUpdate: "agent_thought_chunk",
+    messageId: "thought-1",
     content: { type: "text", text: "Checking the workspace before answering." },
   })
+  if (/^hi\b/i.test(text.trim())) {
+    update(sessionId, {
+      sessionUpdate: "agent_message_chunk",
+      messageId: "msg-1",
+      content: { type: "text", text: "Hi! How can I help you today?" },
+    })
+    reply(promptId, { stopReason: "end_turn" })
+    return
+  }
   update(sessionId, {
     sessionUpdate: "plan",
     entries: [
@@ -131,10 +199,28 @@ process.stdin.on("data", (chunk) => {
       reply(message.id!, {})
       continue
     }
-    if (message.method === "session/new") {
-      const sessionId = "mock-session"
+    if (message.method === "session/new" || message.method === "session/load" || message.method === "session/resume") {
+      const sessionId = String(message.params?.sessionId ?? "mock-session")
       sessions.add(sessionId)
-      reply(message.id!, { sessionId })
+      reply(message.id!, sessionState(sessionId))
+      continue
+    }
+    if (message.method === "session/set_model") {
+      currentModel = String(message.params?.modelId ?? currentModel)
+      reply(message.id!, {})
+      continue
+    }
+    if (message.method === "session/set_mode") {
+      currentMode = String(message.params?.modeId ?? currentMode)
+      reply(message.id!, {})
+      continue
+    }
+    if (message.method === "session/set_config_option") {
+      const configId = String(message.params?.configId ?? "")
+      const value = String(message.params?.value ?? "")
+      if (configId === "model" && value) currentModel = value
+      if (configId === "mode" && value) currentMode = value
+      reply(message.id!, { configOptions: sessionState("mock-session").configOptions })
       continue
     }
     if (message.method === "session/prompt") {
