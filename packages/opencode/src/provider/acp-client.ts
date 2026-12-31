@@ -254,7 +254,7 @@ export class AcpClient {
         fs: { readTextFile: true, writeTextFile: true },
         terminal: false,
       },
-      clientInfo: { name: "auditcode", title: "auditcode", version: "1.1.0" },
+      clientInfo: { name: "auditcode", title: "auditcode", version: "2.0.0" },
     })
     if (response.error) throw new Error(response.error.message ?? "ACP initialize failed")
     return (response.result ?? {}) as AcpInitialize

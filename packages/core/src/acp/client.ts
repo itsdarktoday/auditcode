@@ -3,6 +3,7 @@ import fs from "node:fs"
 import path from "node:path"
 import readline from "node:readline"
 import type { AcpLaunch } from "./launch"
+import { InstallationVersion } from "../installation/version"
 import { contentText, parseCatalog, parseCommands, type AcpCatalog } from "./catalog"
 
 export type { AcpCatalog }
@@ -267,7 +268,7 @@ export class AcpClient {
         fs: { readTextFile: true, writeTextFile: true },
         terminal: false,
       },
-      clientInfo: { name: "auditcode", title: "auditcode", version: "1.1.0" },
+      clientInfo: { name: "auditcode", title: "auditcode", version: InstallationVersion },
     })
     if (response.error) throw new Error(response.error.message ?? "ACP initialize failed")
     return (response.result ?? {}) as AcpInitialize
